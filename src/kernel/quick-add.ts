@@ -7,7 +7,11 @@
  */
 
 import type { MacroEntry } from "./client.js";
+import { buildDiaryNavHelpersCode } from "./diary-nav.js";
 import { buildFoodDialogCode } from "./food-dialog.js";
+
+/** Must match the date-step budget in getQuickAddTimeoutSec (automation/runner.ts). */
+const MAX_QUICK_ADD_DATE_STEPS = 90;
 
 /**
  * Macro names as they appear in Cronometer's food search.
@@ -75,24 +79,22 @@ export function buildQuickAddCode(entry: MacroEntry): string {
     // Wait for the diary to fully render
     await page.waitForTimeout(2000);
 
+    ${buildDiaryNavHelpersCode()}
+
     // Verify we're logged in
     const url = page.url();
     if (url.includes('/login') || url.includes('/signin')) {
       return { success: false, error: 'Not logged in. Login may have failed.' };
     }
 
-    // Navigate to the target date using prev-day arrows (same approach as diary/weight)
+    // Navigate to the target date and verify the diary's date label. Never fall
+    // through to adding on whatever day happens to be displayed.
     if (targetDate) {
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      const target = new Date(targetDate + 'T00:00:00');
-      const daysBack = Math.round((today - target) / (1000 * 60 * 60 * 24));
-      for (let s = 0; s < daysBack && s < 90; s++) {
-        const prev = page.locator('i.diary-date-previous').filter({ visible: true });
-        if (await prev.count() > 0) {
-          await prev.first().click();
-          await page.waitForTimeout(2000);
-        }
+      try {
+        await waitForDiary();
+        await goToDiaryDate(targetDate, null, ${MAX_QUICK_ADD_DATE_STEPS});
+      } catch (e) {
+        return { success: false, error: 'Could not open diary for ' + targetDate + ': ' + (e instanceof Error ? e.message : String(e)) + '. Nothing was added.' };
       }
     }
 

@@ -16,8 +16,8 @@ export function buildLoginCheckCode(): string {
     await page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {});
     await page.waitForTimeout(1000);
     const url = page.url();
-    ${buildLoginPresentedCheckCode()}
     ${buildDiaryPresentedCheckCode()}
+    ${buildLoginPresentedCheckCode()}
     const isLoggedIn = url.includes('#diary') && !url.includes('/login') && !url.includes('/signin') && !loginPresented && diaryPresented;
     return { success: true, loggedIn: isLoggedIn, url, loginPresented, diaryPresented };
   `;
@@ -148,8 +148,8 @@ export function buildAutoLoginCode(username: string, password: string): string {
     await page.waitForTimeout(2000);
 
     const url = page.url();
-    ${buildLoginPresentedCheckCode()}
     ${buildDiaryPresentedCheckCode()}
+    ${buildLoginPresentedCheckCode()}
     const loggedIn = !url.includes('/login') && !url.includes('/signin') && (diaryPresented || !loginPresented);
 
     // If still on login page, check for error messages (rate limit, wrong creds, etc.)
@@ -183,11 +183,26 @@ export function buildAutoLoginCode(username: string, password: string): string {
  * UI actually rendered, rather than the mere absence of login UI.
  */
 function buildDiaryPresentedCheckCode(): string {
+  // The day arrows are <button class="diary-date-previous"> (formerly <i>), and
+  // the Energy Summary renders "Energy 3090 (-197.8 net) / 3037 kcal" (formerly
+  // "Energy 1847 kcal"). Match on class only and accept both energy formats so
+  // a logged-in diary is recognised. Wait for either signal instead of a fixed
+  // sleep, since the GWT app can take a while to boot after login.
   return `
-    const diaryPresented = await page.evaluate(() => {
-      return !!document.querySelector('i.diary-date-previous, i.diary-date-next') ||
-        /Energy\\s+\\d+\\.?\\d*\\s*kcal/i.test(document.body.innerText);
-    }).catch(() => false);
+    const diaryPresented = await page.waitForFunction(() => {
+      const diary =
+        !!document.querySelector('.diary-date-previous, .diary-date-next') ||
+        /Energy\\s+[\\d.,]+[^\\n]*kcal/i.test(document.body.innerText);
+      if (diary) return 'diary';
+      // Stop waiting early when a login form or "Log In" link shows instead.
+      const login = !!document.querySelector('input[type="password"]') ||
+        Array.from(document.querySelectorAll('a, button')).some((el) =>
+          el.offsetParent !== null && /^(log ?in|sign ?in)$/i.test((el.textContent || '').trim()));
+      return login ? 'login' : false;
+    }, null, { timeout: 15000 })
+      .then((handle) => handle.jsonValue())
+      .then((state) => state === 'diary')
+      .catch(() => false);
   `;
 }
 

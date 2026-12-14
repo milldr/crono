@@ -119,11 +119,12 @@ describe("buildQuickAddCode", () => {
     expect(code).toContain("No exact search result found");
   });
 
-  it("should navigate to target date using prev-day arrows when date is provided", () => {
+  it("should navigate to and verify the target date when date is provided", () => {
     const code = buildQuickAddCode({ protein: 30, date: "2026-02-10" });
     expect(code).toContain('"2026-02-10"');
-    expect(code).toContain("diary-date-previous");
-    expect(code).toContain("daysBack");
+    expect(code).toContain("goToDiaryDate(targetDate, null, 90)");
+    expect(code).toContain("Nothing was added.");
+    expect(code).not.toContain("i.diary-date-previous");
   });
 
   it("should not include date navigation when no date provided", () => {

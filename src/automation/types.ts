@@ -30,6 +30,11 @@ export interface DiaryData {
   } | null;
 }
 
+export interface DiaryTargetsData {
+  date: string;
+  targets: DiaryData["targets"];
+}
+
 export interface CustomFoodEntry {
   name: string;
   protein?: number;
@@ -63,15 +68,10 @@ export interface AutomationClient {
     entry: MacroEntry,
     onStatus?: (msg: string) => void
   ): Promise<void>;
-  getWeight(
+  getDiaryTargets(
     dates: string[],
     onStatus?: (msg: string) => void
-  ): Promise<WeightData[]>;
-  getDiary(
-    dates: string[],
-    onStatus?: (msg: string) => void,
-    scrapeTargets?: boolean
-  ): Promise<DiaryData[]>;
+  ): Promise<DiaryTargetsData[]>;
   addCustomFood(
     entry: CustomFoodEntry,
     onStatus?: (msg: string) => void

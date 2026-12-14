@@ -211,7 +211,7 @@ crono log "Post-Workout Shake" -s 2 -m Snacks
 
 ### `crono weight`
 
-Check your weight from Cronometer. Defaults to today if no date or range is specified.
+Check your weight from Cronometer. Defaults to today if no date or range is specified. Reads from Cronometer's export API (no browser; Kernel is not needed).
 
 ```bash
 crono weight [options]
@@ -255,7 +255,7 @@ crono weight -r 7d --json
 
 ### `crono diary`
 
-View daily nutrition totals (calories, protein, carbs, fat) from Cronometer. Defaults to today if no date or range is specified.
+View daily nutrition totals (calories, protein, carbs, fat) from Cronometer. Defaults to today if no date or range is specified. Totals come from Cronometer's export API; only `--targets` opens a browser.
 
 ```bash
 crono diary [options]

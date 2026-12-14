@@ -59,11 +59,11 @@ crono quick-add -p 30 -c 50 -f 10 -a 14 -d yesterday -m Dinner
 
 ### Date Navigation
 
-Cronometer's GWT hash routing does not support `?date=` query parameters. Date navigation uses the prev-day arrow approach (same as `diary` and `weight` commands):
+Cronometer's GWT hash routing does not support `?date=` query parameters. Date navigation uses the prev-day arrow approach :
 
 1. Navigate to `cronometer.com/#diary`
 2. Wait 2000ms for GWT to fully render
-3. Click `i.diary-date-previous` arrow N times (with 2000ms stabilization between clicks)
+3. Click `.diary-date-previous` N times, waiting for the date label to change after each click, then verify the label matches the target date (abort with nothing added otherwise). See `src/kernel/diary-nav.ts`.
 
 This is capped at 90 days back to prevent runaway loops.
 

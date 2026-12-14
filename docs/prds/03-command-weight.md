@@ -59,12 +59,9 @@ crono weight -r 7d --json
 
 ### Data Source
 
-Two potential approaches for scraping weight data:
+Weigh-ins come from Cronometer's export API (`biometrics`, the same data as `crono export biometrics`) over plain HTTP — no browser. Rows with metric `Weight` are used; when a day has several weigh-ins the latest one wins, and the unit comes from the export row.
 
-1. **Trends > Charts** — The weight chart may have data in `img` alt text or rendered in a canvas/SVG element
-2. **Diary biometrics section** — Each diary date has a biometrics panel showing the day's weigh-in
-
-Approach 2 (diary biometrics) is likely more reliable for per-date lookups. For ranges, iterate over dates or use the trends page if it exposes structured data.
+> History: weight used to be scraped from the diary's biometrics rows. In Dec 2026 Cronometer changed the day arrows from `<i>` to `<button>`, the scraper silently stopped navigating, and every day came back `null`.
 
 ### Edge Cases
 
