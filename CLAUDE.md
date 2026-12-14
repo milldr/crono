@@ -21,10 +21,13 @@ src/
 │   └── weight.ts         # Weight reading command
 ├── kernel/
 │   ├── client.ts         # Kernel.sh SDK orchestration
-│   ├── diary.ts          # Playwright codegen for diary scraping
+│   ├── diary.ts          # Playwright codegen for diary targets scraping
 │   ├── login.ts          # Playwright codegen for login
-│   ├── quick-add.ts      # Playwright codegen for quick-add
-│   └── weight.ts         # Playwright codegen for weight scraping
+│   ├── diary-nav.ts      # Shared, verified diary date navigation snippets
+│   └── quick-add.ts      # Playwright codegen for quick-add
+├── cronometer/
+│   ├── export.ts         # HTTP export API client (no browser)
+│   └── readings.ts       # diary totals + weight from the export API
 ├── utils/
 │   └── date.ts           # Date validation and range parsing
 ├── config.ts             # ~/.config/crono/ management
@@ -100,7 +103,7 @@ Validation: At least one macro required (-p, -c, -f, or -a).
 Each macro (protein, carbs, fat, alcohol) is added as a separate "Quick Add" food item:
 
 1. Navigate to `cronometer.com/#diary`
-2. If `--date` is set, click prev-day arrow to reach the target date (2s wait per click for GWT re-render)
+2. If `--date` is set, step the day arrows to the target date and verify the date label (aborts with nothing added if it can't)
 3. Right-click the meal category (e.g. "Dinner")
 4. Click "Add Food..." in context menu
 5. Search for the macro (e.g. "Quick Add, Protein")
@@ -110,7 +113,9 @@ Each macro (protein, carbs, fat, alcohol) is added as a separate "Quick Add" foo
 9. Click "ADD TO DIARY" and confirm a new diary entry appeared (existing entries of the same macro are never edited)
 10. Repeat for each macro
 
-**Date navigation note:** Cronometer's GWT hash routing does not support `?date=` query params. Date changes use prev-day arrow clicks (same approach as `diary` and `weight` commands), capped at 90 days back.
+**Date navigation note:** Cronometer's GWT hash routing does not support `?date=` query params. Date changes click `.diary-date-previous` / `.diary-date-next` (shared helpers in `src/kernel/diary-nav.ts`) and then verify the `.diary-date-btn` label ("Today", "Dec 08"). Match the arrows by class only — they changed from `<i>` to `<button>` in Dec 2026, and tag-qualified selectors silently stopped working.
+
+**Reads prefer the export API.** `diary` totals and `weight` use `src/cronometer/readings.ts` (HTTP export, same data as `crono export`). Scrapers must fail loudly — never fall back to zeros/null when the page doesn't look as expected.
 
 Uses event-driven Playwright waits (networkidle, waitForSelector) with a 2s stabilization wait after initial navigation for GWT rendering. GWT-compatible input handling via native setter + event dispatch.
 

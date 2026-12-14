@@ -1,7 +1,8 @@
 import * as p from "@clack/prompts";
-import { getAutomationClient } from "../automation/client.js";
 import type { WeightData } from "../automation/types.js";
 import { formatKernelError } from "../kernel/errors.js";
+import { openExportSession } from "../cronometer/export.js";
+import { readWeights } from "../cronometer/readings.js";
 import { parseDate, parseRange, dateRange, todayStr } from "../utils/date.js";
 
 export interface WeightOptions {
@@ -44,8 +45,8 @@ export async function weight(options: WeightOptions): Promise<void> {
   s?.start("Connecting...");
 
   try {
-    const client = await getAutomationClient();
-    const entries = await client.getWeight(dates, (msg) => s?.message(msg));
+    const fetchExport = await openExportSession((msg) => s?.message(msg));
+    const entries = await readWeights(fetchExport, dates);
 
     s?.stop("Done.");
 

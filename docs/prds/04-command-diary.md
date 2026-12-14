@@ -59,12 +59,16 @@ crono diary -r 7d --json
 
 ### Data Source
 
-Scrape from the diary page's Energy Summary section. This panel shows daily totals for calories, protein, carbs, and fat.
+Daily totals come from Cronometer's export API (`dailySummary`, the same data as `crono export nutrition`) over plain HTTP — no browser. Days with no row in the export have nothing logged and are reported as zeros.
 
-### Date Navigation
+Targets (`--targets`) are not part of any export, so they are still read from the diary's Energy Summary in a browser, which renders each macro as `consumed / target unit` (e.g. `Energy 3090 / 3037 kcal`).
 
-- Navigate dates using the calendar picker or URL hash on the diary page
-- For ranges, iterate through each date and collect the summary
+> History: totals used to be scraped from the Energy Summary too. In Dec 2026 Cronometer changed the day arrows from `<i>` to `<button>` and the summary to `X / Y kcal`; the scraper silently stopped navigating and returned 0 for every day.
+
+### Date Navigation (targets only)
+
+- Click `.diary-date-previous` / `.diary-date-next` (matched by class, not tag) one day at a time from today
+- After navigating, verify the date label (`Today`, `Dec 08`, ...) and fail if it doesn't match — never return data for the wrong day
 
 ### Edge Cases
 

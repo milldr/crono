@@ -3,7 +3,8 @@ import { getAutomationClient } from "../automation/client.js";
 import type { DiaryData } from "../automation/types.js";
 import { formatKernelError } from "../kernel/errors.js";
 import { parseDate, parseRange, dateRange, todayStr } from "../utils/date.js";
-import { exportData } from "../cronometer/export.js";
+import { openExportSession } from "../cronometer/export.js";
+import { dateBounds, readDiaryTotals } from "../cronometer/readings.js";
 import { parseExercises } from "../cronometer/parse.js";
 
 export interface DiaryOptions {
@@ -47,62 +48,43 @@ export async function diary(options: DiaryOptions): Promise<void> {
   s?.start("Connecting...");
 
   try {
-    const client = await getAutomationClient();
+    // Totals (and exercise, for --targets) come from Cronometer's export API
+    // over a single login. Only targets need the browser.
+    const fetchExport = await openExportSession((msg) => s?.message(msg));
+    const entries = await readDiaryTotals(fetchExport, dates);
 
-    // When --targets is used, fetch exercise data concurrently with diary scraping
-    const diaryPromise = client.getDiary(
-      dates,
-      (msg) => s?.message(msg),
-      options.targets
-    );
-
-    let exerciseMap: Map<string, number> | null = null;
     if (options.targets) {
-      // Determine date range for exercise export
-      const sortedDates = [...dates].sort();
-      const startDate = sortedDates[0];
-      const endDate = sortedDates[sortedDates.length - 1];
-
-      const exercisePromise = exportData("exercises", startDate, endDate)
+      const { start, end } = dateBounds(dates);
+      const exercisePromise = fetchExport("exercises", start, end)
         .then((csv) => {
-          const exercises = parseExercises(csv);
           const map = new Map<string, number>();
-          for (const ex of exercises) {
+          for (const ex of parseExercises(csv)) {
             map.set(ex.date, (map.get(ex.date) ?? 0) + ex.caloriesBurned);
           }
           return map;
         })
-        .catch(() => null); // Gracefully degrade if export API fails
+        .catch(() => null); // Exercise is optional context; degrade gracefully
 
-      const [entries, exMap] = await Promise.all([
-        diaryPromise,
+      const client = await getAutomationClient();
+      const [targets, exerciseMap] = await Promise.all([
+        client.getDiaryTargets(dates, (msg) => s?.message(msg)),
         exercisePromise,
       ]);
-      exerciseMap = exMap;
+      const targetsByDate = new Map(targets.map((t) => [t.date, t.targets]));
 
-      // Merge exercise data into entries
       for (const entry of entries) {
-        const burned = exerciseMap?.get(entry.date) ?? 0;
+        entry.targets = targetsByDate.get(entry.date) ?? null;
+        const burned = Math.round(exerciseMap?.get(entry.date) ?? 0);
         entry.exercise = burned > 0 ? { caloriesBurned: burned } : null;
       }
+    }
 
-      s?.stop("Done.");
+    s?.stop("Done.");
 
-      if (options.json) {
-        outputJson(entries, dates, isRange);
-      } else {
-        formatPlainText(entries, isRange, true);
-      }
+    if (options.json) {
+      outputJson(entries, dates, isRange);
     } else {
-      const entries = await diaryPromise;
-
-      s?.stop("Done.");
-
-      if (options.json) {
-        outputJson(entries, dates, isRange);
-      } else {
-        formatPlainText(entries, isRange, false);
-      }
+      formatPlainText(entries, isRange, !!options.targets);
     }
   } catch (error) {
     s?.stop("Failed.");

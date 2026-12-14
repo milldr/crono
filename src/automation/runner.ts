@@ -2,7 +2,7 @@ import * as p from "@clack/prompts";
 import { getCredential } from "../credentials.js";
 import { buildAddCustomFoodCode } from "../kernel/add-custom-food.js";
 import { buildBiometricsCode } from "../kernel/biometrics.js";
-import { buildDiaryCode } from "../kernel/diary.js";
+import { buildDiaryTargetsCode } from "../kernel/diary.js";
 import { buildLogFoodCode } from "../kernel/log-food.js";
 import { buildRecipesCode } from "../kernel/recipes.js";
 import {
@@ -11,19 +11,17 @@ import {
   buildNavigateToLoginCode,
 } from "../kernel/login.js";
 import { buildQuickAddCode } from "../kernel/quick-add.js";
-import { buildWeightCode } from "../kernel/weight.js";
 import type {
   AutomationClient,
   AutomationRuntime,
   AutomationRuntimeFactory,
   BiometricEntry,
   CustomFoodEntry,
-  DiaryData,
+  DiaryTargetsData,
   LogFoodEntry,
   MacroEntry,
   PlaywrightExecutionResponse,
   RecipeData,
-  WeightData,
 } from "./types.js";
 
 const QUICK_ADD_SECONDS_PER_MACRO = 150;
@@ -74,6 +72,27 @@ export function getQuickAddTimeoutSec(
   );
 }
 
+/**
+ * Reading targets walks the diary one day at a time from today, so allow
+ * time for every day step between today and the oldest requested date.
+ */
+export function getDiaryTargetsTimeoutSec(
+  dates: string[],
+  now = new Date()
+): number {
+  const today = new Date(now);
+  today.setHours(0, 0, 0, 0);
+  let maxSteps = 0;
+  for (const date of dates) {
+    const target = new Date(`${date}T00:00:00`);
+    const steps = Math.abs(
+      Math.round((today.getTime() - target.getTime()) / (24 * 60 * 60 * 1000))
+    );
+    maxSteps = Math.max(maxSteps, steps);
+  }
+  return 60 + (maxSteps + dates.length) * 5;
+}
+
 export function createAutomationClient(
   createRuntime: AutomationRuntimeFactory
 ): AutomationClient {
@@ -89,36 +108,21 @@ export function createAutomationClient(
           throw new Error(`Quick add failed: ${data.error ?? "Unknown error"}`);
         }
       }),
-    getWeight: (dates: string[], onStatus?: (msg: string) => void) =>
+    getDiaryTargets: (dates: string[], onStatus?: (msg: string) => void) =>
       withLoggedInRuntime(createRuntime, onStatus, async (runtime) => {
-        onStatus?.("Reading weight data...");
+        onStatus?.("Reading diary targets...");
         const data = await executeAutomation<{
           success: boolean;
-          entries?: WeightData[];
+          entries?: DiaryTargetsData[];
           error?: string;
-        }>(runtime, buildWeightCode(dates), 60);
+        }>(
+          runtime,
+          buildDiaryTargetsCode(dates),
+          getDiaryTargetsTimeoutSec(dates)
+        );
         if (!data.success) {
           throw new Error(
-            `Weight read failed: ${data.error ?? "Unknown error"}`
-          );
-        }
-        return data.entries ?? [];
-      }),
-    getDiary: (
-      dates: string[],
-      onStatus?: (msg: string) => void,
-      scrapeTargets?: boolean
-    ) =>
-      withLoggedInRuntime(createRuntime, onStatus, async (runtime) => {
-        onStatus?.("Reading diary data...");
-        const data = await executeAutomation<{
-          success: boolean;
-          entries?: DiaryData[];
-          error?: string;
-        }>(runtime, buildDiaryCode(dates, scrapeTargets), 60);
-        if (!data.success) {
-          throw new Error(
-            `Diary read failed: ${data.error ?? "Unknown error"}`
+            `Diary targets read failed: ${data.error ?? "Unknown error"}`
           );
         }
         return data.entries ?? [];

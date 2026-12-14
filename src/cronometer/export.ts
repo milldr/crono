@@ -95,16 +95,21 @@ export async function fetchExport(
   return res.text();
 }
 
-/**
- * Top-level export orchestrator.
- * Reads credentials, authenticates, fetches and returns raw CSV.
- */
-export async function exportData(
+export type ExportFetcher = (
   type: ExportType,
   start: string,
-  end: string,
+  end: string
+) => Promise<string>;
+
+/**
+ * Log in once and return a fetcher that can pull several exports with the
+ * same session. Commands that need more than one export (e.g. diary totals
+ * plus exercise) use this so they only hit Cronometer's login endpoint once —
+ * repeated logins are what trigger Cronometer's login throttling.
+ */
+export async function openExportSession(
   onStatus?: (msg: string) => void
-): Promise<string> {
+): Promise<ExportFetcher> {
   const username = getCredential("cronometer-username");
   const password = getCredential("cronometer-password");
 
@@ -124,15 +129,22 @@ export async function exportData(
   onStatus?.("Logging in...");
   const session = await login(username, password, gwtPermutation, gwtHeader);
 
-  onStatus?.("Fetching data...");
-  const csv = await fetchExport(
-    session,
-    type,
-    start,
-    end,
-    gwtPermutation,
-    gwtHeader
-  );
+  return (type, start, end) => {
+    onStatus?.("Fetching data...");
+    return fetchExport(session, type, start, end, gwtPermutation, gwtHeader);
+  };
+}
 
-  return csv;
+/**
+ * Top-level export orchestrator.
+ * Reads credentials, authenticates, fetches and returns raw CSV.
+ */
+export async function exportData(
+  type: ExportType,
+  start: string,
+  end: string,
+  onStatus?: (msg: string) => void
+): Promise<string> {
+  const fetcher = await openExportSession(onStatus);
+  return fetcher(type, start, end);
 }

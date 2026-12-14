@@ -27,8 +27,11 @@ describe("buildLoginCheckCode", () => {
   it("should require actual diary UI before treating the session as logged in", () => {
     const code = buildLoginCheckCode();
     expect(code).toContain("diaryPresented");
-    expect(code).toContain("diary-date-previous");
-    expect(code).toContain("Energy\\s+\\d+");
+    expect(code).toContain(".diary-date-previous");
+    // Arrows are <button>s now; never require the old <i> markup.
+    expect(code).not.toContain("i.diary-date-previous");
+    // Energy Summary renders "Energy 3090 (-197.8 net) / 3037 kcal".
+    expect(code).toContain("Energy\\s+[\\d.,]+[^\\n]*kcal");
   });
 
   it("should return a result object", () => {
