@@ -1,10 +1,13 @@
 import * as p from "@clack/prompts";
 import { getAutomationClient } from "../automation/client.js";
 import { formatKernelError } from "../kernel/errors.js";
+import { resolveDate } from "../utils/date.js";
 
 export interface LogOptions {
   meal?: string;
   servings?: number;
+  date?: string;
+  source?: string;
 }
 
 const VALID_MEALS = ["breakfast", "lunch", "dinner", "snacks"];
@@ -27,6 +30,19 @@ export async function log(name: string, options: LogOptions): Promise<void> {
     process.exit(1);
   }
 
+  // Resolve date if provided
+  let resolvedDate: string | undefined;
+  if (options.date) {
+    try {
+      resolvedDate = resolveDate(options.date);
+    } catch (err) {
+      p.log.error(`${err instanceof Error ? err.message : err}`);
+      process.exit(1);
+    }
+  }
+
+  const source = options.source?.trim() || undefined;
+
   const mealLabel = options.meal
     ? options.meal.charAt(0).toUpperCase() + options.meal.slice(1).toLowerCase()
     : "Uncategorized";
@@ -43,12 +59,16 @@ export async function log(name: string, options: LogOptions): Promise<void> {
         name,
         meal: options.meal,
         servings: options.servings,
+        date: resolvedDate,
+        source,
       },
       (msg) => s.message(msg)
     );
 
     s.stop("Done.");
-    p.outro(`Logged: ${name} → ${mealLabel}`);
+    const sourceInfo = source ? ` (${source})` : "";
+    const dateInfo = resolvedDate ? ` on ${resolvedDate}` : "";
+    p.outro(`Logged: ${name}${sourceInfo} → ${mealLabel}${dateInfo}`);
   } catch (error) {
     s.stop("Unconfirmed.");
     p.log.error(

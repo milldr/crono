@@ -6,6 +6,7 @@ import { login } from "./commands/login.js";
 import { quickAdd } from "./commands/quick-add.js";
 import { addCustomFood } from "./commands/add.js";
 import { log } from "./commands/log.js";
+import { search } from "./commands/search.js";
 import { diary } from "./commands/diary.js";
 import { weight } from "./commands/weight.js";
 import { exportCmd } from "./commands/export.js";
@@ -71,8 +72,28 @@ program
     "Meal category (Breakfast, Lunch, Dinner, Snacks)"
   )
   .option("-s, --servings <count>", "Number of servings", parseFloat)
+  .option("-d, --date <date>", "Date (YYYY-MM-DD, yesterday, -1d)")
+  .option(
+    "--source <source>",
+    "Only match a result from this source (e.g. USDA, NCCDB, CRDB)"
+  )
   .action(async (name, options) => {
     await log(name, options);
+  });
+
+program
+  .command("search <query>")
+  .description(
+    "Search Cronometer's food database (read-only; shows name, source, macros)"
+  )
+  .option(
+    "-n, --limit <count>",
+    "Number of results to show with macros (default 10, max 50)",
+    (v) => parseInt(v, 10)
+  )
+  .option("--json", "Output as JSON")
+  .action(async (query, options) => {
+    await search(query, options);
   });
 
 program

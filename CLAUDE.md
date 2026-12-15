@@ -70,6 +70,8 @@ Each command creates a fresh browser, logs in, performs the action, and tears do
 - [x] Date utilities (`src/utils/date.ts`) shared across commands (includes `resolveDate` for quick-add)
 - [x] `quick-add --date` flag (retroactive logging via prev-day arrow navigation)
 - [x] `quick-add --alcohol` flag (alcohol grams as separate macro)
+- [x] `search` command (read-only food database search with source + macros, `src/kernel/food-search.ts`)
+- [x] `log --date` / `log --source` (retroactive logging via shared diary-nav helpers; source-qualified result match)
 - [x] npm publishing (`@milldr/crono`) with trusted publishing via OIDC
 - [x] Release Drafter + automated publish workflow
 - [x] Branch protection (PRs required against main)
@@ -77,7 +79,7 @@ Each command creates a fresh browser, logs in, performs the action, and tears do
 **TODO:**
 
 - [ ] Session persistence via Kernel profiles (requires paid plan)
-- [ ] Additional commands (`search`, `add`, `summary`, `export`)
+- [ ] Additional commands (`summary`)
 
 ## Key Implementation Details
 
@@ -118,6 +120,10 @@ Each macro (protein, carbs, fat, alcohol) is added as a separate "Quick Add" foo
 **Reads prefer the export API.** `diary` totals and `weight` use `src/cronometer/readings.ts` (HTTP export, same data as `crono export`). Scrapers must fail loudly — never fall back to zeros/null when the page doesn't look as expected.
 
 Uses event-driven Playwright waits (networkidle, waitForSelector) with a 2s stabilization wait after initial navigation for GWT rendering. GWT-compatible input handling via native setter + event dispatch.
+
+### Food Search (read-only)
+
+`crono search <query>` opens the diary's Add Food dialog (right-click "Uncategorized" → "Add Food..."), searches, waits for the result list to replace the recent-foods list, then selects each of the top `--limit` rows (focus + Enter) and reads `.food-summary-panel`: the `Protein:` / `Net Carbs:` / `Fat:` gram labels, kcal from `.energy-summary-totals .totals-row` (summed; total energy is only drawn on a canvas), and the default serving from `.add-serving-measure-selector`. A row's macros are only read once `.food-search-name` shows that row's name. The dialog is always closed with Escape; the generator never clicks "Add to Diary" (enforced by tests).
 
 ### Config Location
 

@@ -8,9 +8,32 @@ vi.mock("../../src/credentials.js", () => ({
 
 import {
   createAutomationClient,
+  getFoodSearchTimeoutSec,
+  getLogFoodTimeoutSec,
   getQuickAddTimeoutSec,
 } from "../../src/automation/runner.js";
 import type { AutomationRuntime } from "../../src/automation/types.js";
+
+describe("getLogFoodTimeoutSec", () => {
+  const now = new Date("2026-09-02T12:00:00");
+
+  it("keeps the base timeout without a date", () => {
+    expect(getLogFoodTimeoutSec({ name: "Egg" }, now)).toBe(180);
+  });
+
+  it("adds time for each day step", () => {
+    expect(getLogFoodTimeoutSec({ name: "Egg", date: "2026-08-30" }, now)).toBe(
+      186
+    );
+  });
+});
+
+describe("getFoodSearchTimeoutSec", () => {
+  it("scales with the number of results read", () => {
+    expect(getFoodSearchTimeoutSec({ query: "egg", limit: 2 })).toBe(90);
+    expect(getFoodSearchTimeoutSec({ query: "egg" })).toBe(210);
+  });
+});
 
 describe("getQuickAddTimeoutSec", () => {
   const now = new Date("2026-09-02T12:00:00");
