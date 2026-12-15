@@ -48,6 +48,37 @@ export interface LogFoodEntry {
   name: string;
   meal?: string;
   servings?: number;
+  /** Target diary date (YYYY-MM-DD); defaults to the diary's current day. */
+  date?: string;
+  /** Only match a search result from this source (e.g. "USDA", "NCCDB"). */
+  source?: string;
+}
+
+export interface FoodSearchQuery {
+  query: string;
+  /** How many of the top results to read macros for. */
+  limit?: number;
+}
+
+export interface FoodSearchResult {
+  name: string;
+  source: string;
+  /** Serving the macros apply to, e.g. "100 g" (Cronometer's default). */
+  serving: string | null;
+  /** kcal from Cronometer's per-macro energy summary for that serving. */
+  calories: number | null;
+  protein: number | null;
+  netCarbs: number | null;
+  fat: number | null;
+  alcohol?: number;
+  /** Set when this result's macros could not be read. */
+  error?: string;
+}
+
+export interface FoodSearchData {
+  results: FoodSearchResult[];
+  /** Number of results Cronometer returned (before the limit). */
+  totalMatches: number;
 }
 
 export interface RecipeData {
@@ -77,6 +108,10 @@ export interface AutomationClient {
     onStatus?: (msg: string) => void
   ): Promise<void>;
   logFood(entry: LogFoodEntry, onStatus?: (msg: string) => void): Promise<void>;
+  searchFoods(
+    search: FoodSearchQuery,
+    onStatus?: (msg: string) => void
+  ): Promise<FoodSearchData>;
   getRecipes(onStatus?: (msg: string) => void): Promise<RecipeData[]>;
   logBiometric(
     entry: BiometricEntry,

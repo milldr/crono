@@ -14,6 +14,12 @@ export interface FoodDialogOptions {
    * taken so dialog retries never duplicate an entry.)
    */
   verifyNewEntry?: boolean;
+  /**
+   * Name of a generated-code variable holding a source (e.g. "USDA") or null.
+   * When set and non-null, only a result row whose Source cell matches is
+   * selected — the same food name can exist in several databases.
+   */
+  sourceVar?: string;
 }
 
 /** How many times to re-open the Add Food dialog if it closes or stalls. */
@@ -66,6 +72,7 @@ export function buildFoodDialogCode(options: FoodDialogOptions = {}): string {
   const updateServingSize = options.updateServingSize ?? false;
   const verifyDialogDismissed = options.verifyDialogDismissed ?? false;
   const verifyNewEntry = options.verifyNewEntry ?? false;
+  const sourceVar = options.sourceVar ?? "null";
   const mealCategoryError = errorPrefix
     ? `${errorPrefix}could not find meal category "`
     : 'Could not find meal category "';
@@ -299,6 +306,10 @@ ${buildCountDiaryEntriesCode()}
 
         const description = (await row.locator('td').first().textContent().catch(() => '') || '').trim();
         if (description !== ${foodNameVar}) continue;
+        if (${sourceVar}) {
+          const source = (await row.locator('td').nth(1).textContent().catch(() => '') || '').trim();
+          if (source.toLowerCase() !== String(${sourceVar}).toLowerCase()) continue;
+        }
 
         console.log('[crono food-dialog] found matching search result at row ' + i + ': ' + description);
         // GWT rows don't respond to click(), need to focus and press Enter
@@ -310,7 +321,7 @@ ${buildCountDiaryEntriesCode()}
       }
 
       if (!resultClicked) {
-        return { success: false, error: '${noExactResultError}' + ${foodNameVar} + '"' };
+        return { success: false, error: '${noExactResultError}' + ${foodNameVar} + '"' + (${sourceVar} ? ' from source "' + ${sourceVar} + '"' : '') };
       }
 
       // Wait for the selected food's details (serving size) to load inside the

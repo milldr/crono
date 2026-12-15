@@ -90,3 +90,28 @@ describe("buildLogFoodCode", () => {
     expect(code).toContain("No exact search result found");
   });
 });
+
+describe("buildLogFoodCode --date / --source", () => {
+  it("does not navigate dates when no date is given", () => {
+    const code = buildLogFoodCode({ name: "Egg" });
+    expect(code).toContain("const targetDate = null;");
+    expect(code).toContain("const foodSource = null;");
+  });
+
+  it("navigates to and verifies the target date before adding", () => {
+    const code = buildLogFoodCode({ name: "Egg", date: "2026-12-10" });
+    expect(code).toContain('const targetDate = "2026-12-10";');
+    const nav = code.indexOf("await goToDiaryDate(targetDate");
+    const add = code.indexOf("btn.click()");
+    expect(nav).toBeGreaterThan(-1);
+    expect(add).toBeGreaterThan(nav);
+    expect(code).toContain("Nothing was logged.");
+  });
+
+  it("only selects a result row from the requested source", () => {
+    const code = buildLogFoodCode({ name: "Banana, Raw", source: "CFCD" });
+    expect(code).toContain('const foodSource = "CFCD";');
+    expect(code).toContain("if (foodSource) {");
+    expect(code).toContain("from source");
+  });
+});
