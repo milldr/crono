@@ -183,7 +183,7 @@ crono add custom-food "Wendy's Chicken Sandwich" -p 50 -c 100 -f 50 --log Dinner
 
 ### `crono log`
 
-Log a saved food to your diary by name. Works with custom foods, custom recipes, and database items.
+Log a saved food to your diary by name. Works with custom foods, custom recipes, and database items. The name must match a search result exactly — use `crono search` to find it.
 
 ```bash
 crono log <name> [options]
@@ -191,10 +191,16 @@ crono log <name> [options]
 
 **Options:**
 
-| Flag | Long                 | Description                                      |
-| ---- | -------------------- | ------------------------------------------------ |
-| `-m` | `--meal <name>`      | Meal category (Breakfast, Lunch, Dinner, Snacks) |
-| `-s` | `--servings <count>` | Number of servings (default: 1)                  |
+| Flag | Long                 | Description                                       |
+| ---- | -------------------- | ------------------------------------------------- |
+| `-m` | `--meal <name>`      | Meal category (Breakfast, Lunch, Dinner, Snacks)  |
+| `-s` | `--servings <count>` | Number of servings (default: 1)                   |
+| `-d` | `--date <date>`      | Date (YYYY-MM-DD, yesterday, -Nd; default: today) |
+|      | `--source <source>`  | Only match a result from this source (e.g. USDA)  |
+
+`--date` steps the diary to the target day and verifies its date label before adding; if it can't, nothing is logged. `--source` matters when the same name exists in several databases (e.g. `USDA` and `NCCDB`).
+
+`-s` sets the amount in the food's default measure. For many database foods that measure is grams (`crono search` shows e.g. "per 100 g"), so `-s 2` means 2 g, not two 100 g servings.
 
 **Examples:**
 
@@ -207,6 +213,39 @@ crono log "Wendy's Chicken Sandwich" -m Dinner
 
 # Log multiple servings
 crono log "Post-Workout Shake" -s 2 -m Snacks
+
+# Log a database food from a specific source to yesterday's lunch
+crono log "Chicken Breast, Boneless, Skinless, Cooked" --source USDA -m Lunch -d yesterday
+```
+
+### `crono search`
+
+Search Cronometer's food database and list the closest matches with their source and macros, so you can pick one to log. Read-only: it opens the Add Food dialog, reads each result's summary, and closes the dialog without adding anything.
+
+```bash
+crono search <query> [options]
+```
+
+| Flag | Long              | Description                                    |
+| ---- | ----------------- | ---------------------------------------------- |
+| `-n` | `--limit <count>` | Number of results to show (default 10, max 50) |
+|      | `--json`          | Output as JSON                                 |
+
+Macros (kcal, protein, net carbs, fat) are for the serving Cronometer selects by default, shown after "per" (e.g. `per 100 g`, `per 1 medium — 120g`). Each result takes a few seconds because its details are loaded one at a time.
+
+```bash
+crono search "chicken breast" -n 5
+```
+
+```
+●  1. Chicken Breast, Boneless, Skinless, Raw [USDA]
+│     120 kcal | P 22.5g | NC 0g | F 2.6g per 100 g
+●  2. Chicken Breast, Boneless, Skinless, Cooked [USDA]
+│     151 kcal | P 30.5g | NC 0g | F 3.2g per 100 g
+●  3. Just Bare, Chicken Breast Strips, Lightly Breaded, 620mg Sodium [CRDB]
+│     184 kcal | P 18.3g | NC 11.8g | F 6.5g per 100 g
+...
+└  Showing 5 of 50 matches. Log one with: crono log "<name>" --source <source>
 ```
 
 ### `crono weight`

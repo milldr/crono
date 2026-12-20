@@ -3,6 +3,10 @@ import { getCredential } from "../credentials.js";
 import { buildAddCustomFoodCode } from "../kernel/add-custom-food.js";
 import { buildBiometricsCode } from "../kernel/biometrics.js";
 import { buildDiaryTargetsCode } from "../kernel/diary.js";
+import {
+  buildFoodSearchCode,
+  DEFAULT_SEARCH_LIMIT,
+} from "../kernel/food-search.js";
 import { buildLogFoodCode } from "../kernel/log-food.js";
 import { buildRecipesCode } from "../kernel/recipes.js";
 import {
@@ -18,6 +22,9 @@ import type {
   BiometricEntry,
   CustomFoodEntry,
   DiaryTargetsData,
+  FoodSearchData,
+  FoodSearchQuery,
+  FoodSearchResult,
   LogFoodEntry,
   MacroEntry,
   PlaywrightExecutionResponse,
@@ -29,6 +36,9 @@ const QUICK_ADD_SETUP_TIMEOUT_SEC = 60;
 const QUICK_ADD_SECONDS_PER_DATE_STEP = 2;
 const MAX_QUICK_ADD_DATE_STEPS = 90;
 const AUTO_LOGIN_TIMEOUT_SEC = 120;
+const LOG_FOOD_BASE_TIMEOUT_SEC = 180;
+const SEARCH_SETUP_TIMEOUT_SEC = 60;
+const SEARCH_SECONDS_PER_RESULT = 15;
 
 /**
  * Quick-add logs every macro through a separate food-search dialog. A fixed
@@ -69,6 +79,41 @@ export function getQuickAddTimeoutSec(
     QUICK_ADD_SETUP_TIMEOUT_SEC +
     Math.max(1, macroCount) * QUICK_ADD_SECONDS_PER_MACRO +
     dateSteps * QUICK_ADD_SECONDS_PER_DATE_STEP
+  );
+}
+
+function countDateSteps(date: string | undefined, now: Date): number {
+  if (!date) return 0;
+  const today = new Date(now);
+  today.setHours(0, 0, 0, 0);
+  const target = new Date(`${date}T00:00:00`);
+  return Math.min(
+    MAX_QUICK_ADD_DATE_STEPS,
+    Math.abs(
+      Math.round((today.getTime() - target.getTime()) / (24 * 60 * 60 * 1000))
+    )
+  );
+}
+
+/**
+ * Logging a food uses one Add Food dialog (with up to three re-opens), plus
+ * the day-arrow steps needed to reach --date.
+ */
+export function getLogFoodTimeoutSec(
+  entry: LogFoodEntry,
+  now = new Date()
+): number {
+  return (
+    LOG_FOOD_BASE_TIMEOUT_SEC +
+    countDateSteps(entry.date, now) * QUICK_ADD_SECONDS_PER_DATE_STEP
+  );
+}
+
+/** Searching selects each listed result to read its macros. */
+export function getFoodSearchTimeoutSec(search: FoodSearchQuery): number {
+  return (
+    SEARCH_SETUP_TIMEOUT_SEC +
+    (search.limit ?? DEFAULT_SEARCH_LIMIT) * SEARCH_SECONDS_PER_RESULT
   );
 }
 
@@ -146,12 +191,36 @@ export function createAutomationClient(
         const data = await executeAutomation<{
           success: boolean;
           error?: string;
-        }>(runtime, buildLogFoodCode(entry), 180);
+        }>(runtime, buildLogFoodCode(entry), getLogFoodTimeoutSec(entry));
         if (!data.success) {
           throw new Error(
             `Food logging failed: ${data.error ?? "Unknown error"}`
           );
         }
+      }),
+    searchFoods: (search: FoodSearchQuery, onStatus?: (msg: string) => void) =>
+      withLoggedInRuntime(createRuntime, onStatus, async (runtime) => {
+        onStatus?.(`Searching foods for "${search.query}"...`);
+        const data = await executeAutomation<{
+          success: boolean;
+          results?: FoodSearchResult[];
+          totalMatches?: number;
+          error?: string;
+        }>(
+          runtime,
+          buildFoodSearchCode(search),
+          getFoodSearchTimeoutSec(search)
+        );
+        if (!data.success) {
+          throw new Error(
+            `Food search failed: ${data.error ?? "Unknown error"}`
+          );
+        }
+        const results = data.results ?? [];
+        return {
+          results,
+          totalMatches: data.totalMatches ?? results.length,
+        } satisfies FoodSearchData;
       }),
     getRecipes: (onStatus?: (msg: string) => void) =>
       withLoggedInRuntime(createRuntime, onStatus, async (runtime) => {
