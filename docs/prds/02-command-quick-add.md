@@ -28,14 +28,11 @@ crono quick-add [options]
 
 ### Meal Categories
 
-Valid values for `--meal`:
-
-- `Breakfast`
-- `Lunch`
-- `Dinner`
-- `Snacks`
-
-Case-insensitive matching (e.g., `dinner` → `Dinner`).
+`--meal` accepts the name of any diary group in the user's Cronometer diary.
+Groups are user-configurable (defaults are `Breakfast`, `Lunch`, `Dinner`,
+`Snacks`, but users rename and add them, e.g. `Snack Time 1`, `Sweet Treat`),
+so there is no fixed list. Matching is exact and case-insensitive, with
+whitespace collapsed (e.g., `snack time 1` → `Snack Time 1`).
 
 ## Examples
 
@@ -71,12 +68,12 @@ Cronometer is a GWT app, so automation uses keyboard.type() instead of fill() fo
 
 ### Error Handling
 
-| Error              | User Message                                             |
-| ------------------ | -------------------------------------------------------- |
-| No macros provided | "At least one macro (-p, -c, or -f) is required"         |
-| Invalid meal       | "Invalid meal. Use: Breakfast, Lunch, Dinner, or Snacks" |
-| Not logged in      | "Please log in first. Run: crono login"                  |
-| Kernel unavailable | "Could not connect to Kernel. Ensure it's running."      |
+| Error              | User Message                                                               |
+| ------------------ | -------------------------------------------------------------------------- |
+| No macros provided | "At least one macro (-p, -c, or -f) is required"                           |
+| Unknown meal       | "Could not find meal category \"X\" in diary. Available diary groups: ..." |
+| Not logged in      | "Please log in first. Run: crono login"                                    |
+| Kernel unavailable | "Could not connect to Kernel. Ensure it's running."                        |
 
 ## Success Output
 

@@ -38,14 +38,14 @@ describe("buildQuickAddCode", () => {
   });
 
   it("should right-click the specified meal category", () => {
-    const code = buildQuickAddCode({ protein: 30, meal: "dinner" });
-    expect(code).toContain("Dinner");
+    const code = buildQuickAddCode({ protein: 30, meal: "Dinner" });
+    expect(code).toContain('const mealLabel = "Dinner"');
     expect(code).toContain("button: 'right'");
   });
 
-  it("should normalize meal name to title case", () => {
-    const code = buildQuickAddCode({ protein: 30, meal: "BREAKFAST" });
-    expect(code).toContain("Breakfast");
+  it("should accept custom diary group names", () => {
+    const code = buildQuickAddCode({ protein: 30, meal: "Sweet Treat" });
+    expect(code).toContain('const mealLabel = "Sweet Treat"');
   });
 
   it("should default to Uncategorized when no meal provided", () => {

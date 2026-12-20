@@ -39,7 +39,7 @@ program
   .option("-a, --alcohol <grams>", "Grams of alcohol", parseFloat)
   .option(
     "-m, --meal <name>",
-    "Meal category (Breakfast, Lunch, Dinner, Snacks)"
+    "Diary group, e.g. Breakfast or Snack Time 1 (default: Uncategorized)"
   )
   .option("-d, --date <date>", "Date (YYYY-MM-DD, yesterday, -1d)")
   .action(async (options) => {
@@ -59,7 +59,10 @@ addCmd
     "Total calories (auto-calculated from macros if omitted)",
     parseFloat
   )
-  .option("--log [meal]", "Also log to diary (optionally specify meal)")
+  .option(
+    "--log [meal]",
+    "Also log to diary (optionally specify a diary group; default: Uncategorized)"
+  )
   .action(async (name, options) => {
     await addCustomFood(name, options);
   });
@@ -69,7 +72,7 @@ program
   .description("Log a food to your diary by name")
   .option(
     "-m, --meal <name>",
-    "Meal category (Breakfast, Lunch, Dinner, Snacks)"
+    "Diary group, e.g. Breakfast or Snack Time 1 (default: Uncategorized)"
   )
   .option("-s, --servings <count>", "Number of servings", parseFloat)
   .option("-d, --date <date>", "Date (YYYY-MM-DD, yesterday, -1d)")
@@ -126,7 +129,7 @@ program
   .option("-r, --range <range>", "Range (7d, 30d, or YYYY-MM-DD:YYYY-MM-DD)")
   .option(
     "-m, --meal <name>",
-    "Filter servings by meal (Breakfast, Lunch, Dinner, Snacks)"
+    "Filter servings by diary group (e.g. Breakfast, Snack Time 1)"
   )
   .option("--csv", "Output as CSV")
   .option("--json", "Output as JSON")

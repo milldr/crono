@@ -9,6 +9,7 @@
 import type { LogFoodEntry } from "./client.js";
 import { buildDiaryNavHelpersCode } from "./diary-nav.js";
 import { buildFoodDialogCode } from "./food-dialog.js";
+import { resolveMealLabel } from "../utils/meal.js";
 
 /** Must match the date-step budget in getLogFoodTimeoutSec (automation/runner.ts). */
 const MAX_LOG_FOOD_DATE_STEPS = 90;
@@ -23,9 +24,7 @@ const MAX_LOG_FOOD_DATE_STEPS = 90;
 export function buildLogFoodCode(entry: LogFoodEntry): string {
   const { name, meal, servings, date, source } = entry;
 
-  const mealLabel = meal
-    ? meal.charAt(0).toUpperCase() + meal.slice(1).toLowerCase()
-    : "Uncategorized";
+  const mealLabel = resolveMealLabel(meal);
 
   const foodName = JSON.stringify(name);
   const servingCount = servings ?? 1;

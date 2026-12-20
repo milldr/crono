@@ -14,7 +14,7 @@ These complement `quick-add` (anonymous macros) by letting users work with real,
 - As a user, I want to create a custom food from the CLI so I don't have to open the Cronometer web app
 - As a user, I want to create a custom food and immediately log it in one command
 - As a user, I want to log a saved food by name so I can script my daily meal logging
-- As a user, I want to log a food to a specific meal category (Breakfast, Lunch, Dinner, Snacks)
+- As a user, I want to log a food to a specific diary group (Breakfast, Dinner, or a custom group like Snack Time 1)
 - As a user, I want to specify the number of servings when logging a food
 
 ## Command Specifications
@@ -40,7 +40,7 @@ Creates a new custom food in Cronometer's "Custom Foods" section.
 
 **Scope:** Only protein, carbs, and fat are supported initially. Cronometer's custom food form supports many additional nutrients (fiber, sodium, cholesterol, vitamins, etc.) — these can be added as flags in the future.
 
-`--log` accepts an optional meal argument. If `--log` is passed with no argument, the food is logged to Uncategorized. If a meal is specified (e.g. `--log Dinner`), it's logged to that category. Valid meals: Breakfast, Lunch, Dinner, Snacks (case-insensitive).
+`--log` accepts an optional meal argument. If `--log` is passed with no argument, the food is logged to Uncategorized. If a meal is specified (e.g. `--log Dinner`), it's logged to that category. Any diary group name is accepted (exact, case-insensitive match against the diary).
 
 #### Examples
 
@@ -95,7 +95,7 @@ Searches for a food by name in the diary's "Add Food" dialog and logs it. Works 
 
 #### Meal Categories
 
-Same as `quick-add`: Breakfast, Lunch, Dinner, Snacks (case-insensitive).
+Same as `quick-add`: any diary group name (exact, case-insensitive).
 
 #### Examples
 
@@ -107,7 +107,7 @@ crono log "Wendy's Chicken Sandwich"
 crono log "Wendy's Chicken Sandwich" -m Dinner
 
 # Log multiple servings
-crono log "Post-Workout Shake" -s 2 -m Snacks
+crono log "Post-Workout Shake" -s 2 -m "Snack Time 2"
 ```
 
 #### Success Output
@@ -216,22 +216,22 @@ addCmd
 program
   .command("log <name>")
   .description("Log a food to your diary by name")
-  .option("-m, --meal <name>", "Meal category (Breakfast, Lunch, Dinner, Snacks)")
+  .option("-m, --meal <name>", "Diary group, e.g. Breakfast or Snack Time 1 (default: Uncategorized)")
   .option("-s, --servings <count>", "Number of servings", parseFloat)
   .action(async (name, options) => { ... });
 ```
 
 ## Error Handling
 
-| Error                           | User Message                                             |
-| ------------------------------- | -------------------------------------------------------- |
-| No name provided                | Commander handles this (required positional arg)         |
-| No macros provided (add)        | "At least one macro (-p, -c, or -f) is required"         |
-| Invalid meal (log or --log)     | "Invalid meal. Use: Breakfast, Lunch, Dinner, or Snacks" |
-| Food not found in search (log)  | "No food found matching \"<name>\""                      |
-| Invalid servings (log)          | "Servings must be a positive number"                     |
-| Not logged in                   | "Please log in first. Run: crono login"                  |
-| Custom food name already exists | Let Cronometer handle it (it allows duplicates)          |
+| Error                           | User Message                                                               |
+| ------------------------------- | -------------------------------------------------------------------------- |
+| No name provided                | Commander handles this (required positional arg)                           |
+| No macros provided (add)        | "At least one macro (-p, -c, or -f) is required"                           |
+| Unknown meal (log or --log)     | "Could not find meal category \"X\" in diary. Available diary groups: ..." |
+| Food not found in search (log)  | "No food found matching \"<name>\""                                        |
+| Invalid servings (log)          | "Servings must be a positive number"                                       |
+| Not logged in                   | "Please log in first. Run: crono login"                                    |
+| Custom food name already exists | Let Cronometer handle it (it allows duplicates)                            |
 
 ## Future Enhancements
 

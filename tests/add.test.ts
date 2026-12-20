@@ -16,18 +16,6 @@ describe("add custom-food", () => {
     expect(hasAnyMacro({ protein: 30, carbs: 50, fat: 20 })).toBe(true);
   });
 
-  it("should validate meal names for --log", () => {
-    const validMeals = ["breakfast", "lunch", "dinner", "snacks"];
-    const isValidMeal = (meal: string) =>
-      validMeals.includes(meal.toLowerCase());
-
-    expect(isValidMeal("Breakfast")).toBe(true);
-    expect(isValidMeal("Dinner")).toBe(true);
-    expect(isValidMeal("snacks")).toBe(true);
-    expect(isValidMeal("brunch")).toBe(false);
-    expect(isValidMeal("Midnight Snack")).toBe(false);
-  });
-
   it("should format macro display correctly", () => {
     const formatDisplay = (options: {
       protein?: number;
