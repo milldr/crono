@@ -95,7 +95,7 @@ Flags:
 - `-c, --carbs <g>` — Grams of carbs
 - `-f, --fat <g>` — Grams of fat
 - `-a, --alcohol <g>` — Grams of alcohol
-- `-m, --meal <name>` — Breakfast, Lunch, Dinner, Snacks (default: Uncategorized)
+- `-m, --meal <name>` — Any diary group name, e.g. Dinner or Snack Time 1 (default: Uncategorized)
 - `-d, --date <date>` — Target date (YYYY-MM-DD, yesterday, -Nd; default: today)
 
 Validation: At least one macro required (-p, -c, -f, or -a).
@@ -106,7 +106,7 @@ Each macro (protein, carbs, fat, alcohol) is added as a separate "Quick Add" foo
 
 1. Navigate to `cronometer.com/#diary`
 2. If `--date` is set, step the day arrows to the target date and verify the date label (aborts with nothing added if it can't)
-3. Right-click the meal category (e.g. "Dinner")
+3. Right-click the diary group header (`.diary-group-title`) whose text exactly matches `--meal`, case-insensitively (e.g. "Dinner", "Snack Time 1"). Groups are user-defined, so there is no whitelist; if none matches, abort with the visible group names (nothing added). Never substring-match: "Snack" must not hit "Snack Time 1"
 4. Click "Add Food..." in context menu
 5. Search for the macro (e.g. "Quick Add, Protein")
 6. Click SEARCH, select the result

@@ -13,9 +13,10 @@ describe("buildLogFoodCode", () => {
   });
 
   it("should right-click meal category", () => {
-    const code = buildLogFoodCode({ name: "Test Food", meal: "dinner" });
+    const code = buildLogFoodCode({ name: "Test Food", meal: "Dinner" });
     expect(code).toContain("button: 'right'");
-    expect(code).toContain("Dinner");
+    expect(code).toContain('const mealLabel = "Dinner"');
+    expect(code).toContain(".diary-group-title");
   });
 
   it("should default to Uncategorized when no meal provided", () => {
@@ -23,14 +24,12 @@ describe("buildLogFoodCode", () => {
     expect(code).toContain("Uncategorized");
   });
 
-  it("should normalize meal name to title case", () => {
-    const code = buildLogFoodCode({ name: "Test Food", meal: "BREAKFAST" });
-    expect(code).toContain("Breakfast");
-  });
-
-  it("should handle specified meals", () => {
-    const code = buildLogFoodCode({ name: "Test Food", meal: "snacks" });
-    expect(code).toContain("Snacks");
+  it("should keep custom diary group names as typed (matched case-insensitively)", () => {
+    const code = buildLogFoodCode({
+      name: "Test Food",
+      meal: " Snack  Time 1 ",
+    });
+    expect(code).toContain('const mealLabel = "Snack Time 1"');
   });
 
   it("should click Add Food from context menu", () => {

@@ -6,6 +6,7 @@
  * `page`, `context`, and `browser` from the Playwright environment.
  */
 
+import { resolveMealLabel } from "../utils/meal.js";
 import type { CustomFoodEntry } from "./client.js";
 import { buildFoodDialogCode } from "./food-dialog.js";
 
@@ -30,11 +31,12 @@ export const NUTRIENT_LABELS: Record<string, string> = {
 export function buildAddCustomFoodCode(entry: CustomFoodEntry): string {
   const { name, protein, carbs, fat, calories, log } = entry;
 
-  const logMeal =
-    log === true ? "Uncategorized" : typeof log === "string" ? log : null;
-  const mealLabel = logMeal
-    ? logMeal.charAt(0).toUpperCase() + logMeal.slice(1).toLowerCase()
-    : null;
+  const mealLabel =
+    log === true
+      ? resolveMealLabel(null)
+      : typeof log === "string"
+        ? resolveMealLabel(log)
+        : null;
 
   // Calculate calories: use explicit value or derive from macros (P*4 + C*4 + F*9)
   const totalCalories =

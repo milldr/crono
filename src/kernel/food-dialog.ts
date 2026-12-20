@@ -22,6 +22,9 @@ export interface FoodDialogOptions {
   sourceVar?: string;
 }
 
+/** Diary group headers ("Breakfast", "Snack Time 1", ...); verified Dec 2026. */
+export const DIARY_GROUP_TITLE_SELECTOR = ".diary-group-title";
+
 /** How many times to re-open the Add Food dialog if it closes or stalls. */
 export const ADD_FOOD_DIALOG_ATTEMPTS = 3;
 /** How long to wait for the selected food's details to load in the dialog. */
@@ -102,18 +105,27 @@ export function buildFoodDialogCode(options: FoodDialogOptions = {}): string {
   const dialogClosedError = `'${errorPrefix}Add Food dialog closed before details loaded after selecting "' + ${foodNameVar} + '"'`;
 
   return `
-    // Helper: right-click an element from a list of selectors
-    async function rightClickFirst(selectors, description) {
-      for (const sel of selectors) {
-        try {
-          const el = page.locator(sel).filter({ visible: true });
-          if (await el.count() > 0) {
-            await el.first().click({ button: 'right', timeout: 5000 });
-            return true;
-          }
-        } catch {}
+    // Helper: right-click the diary group header whose title exactly matches
+    // the requested group (case-insensitive, whitespace-normalized). Users can
+    // rename and add groups, so there is no fixed list. Returns the matched
+    // title, or null plus the titles that were visible.
+    async function rightClickDiaryGroup(label) {
+      const norm = (t) => (t || '').replace(/\\s+/g, ' ').trim().toLowerCase();
+      const wanted = norm(label);
+      const titles = page.locator('${DIARY_GROUP_TITLE_SELECTOR}').filter({ visible: true });
+      const count = await titles.count().catch(() => 0);
+      const available = [];
+      for (let i = 0; i < count; i++) {
+        const title = titles.nth(i);
+        const text = ((await title.textContent().catch(() => '')) || '').replace(/\\s+/g, ' ').trim();
+        if (!text) continue;
+        available.push(text);
+        if (norm(text) === wanted) {
+          await title.click({ button: 'right', timeout: 5000 });
+          return { matched: text, available };
+        }
       }
-      return false;
+      return { matched: null, available };
     }
 
     // Helper: report whether the Add Food dialog is closed, still loading the
@@ -196,17 +208,19 @@ ${buildCountDiaryEntriesCode()}
           await page.mouse.click(1, 1);
           await page.waitForTimeout(2000);
         }
-        const clicked = await rightClickFirst([
-          'td:text("' + ${mealLabelVar} + '")',
-          'div:text("' + ${mealLabelVar} + '")',
-          'text="' + ${mealLabelVar} + '"',
-        ], 'meal category');
-        if (!clicked) {
+        let group = { matched: null, available: [] };
+        try {
+          group = await rightClickDiaryGroup(${mealLabelVar});
+        } catch {}
+        if (!group.matched) {
           if (attempt < 2) {
             await page.waitForTimeout(2000);
             continue;
           }
-          return { success: false, error: '${mealCategoryError}' + ${mealLabelVar} + '" in diary' };
+          const groupList = group.available.length
+            ? ' Available diary groups: ' + group.available.join(', ') + '.'
+            : ' No diary groups were visible.';
+          return { success: false, error: '${mealCategoryError}' + ${mealLabelVar} + '" in diary.' + groupList };
         }
         menuVisible = await page.waitForSelector('text="Add Food..."', { timeout: 3000 })
           .then(() => true)

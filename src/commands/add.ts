@@ -1,6 +1,11 @@
 import * as p from "@clack/prompts";
 import { getAutomationClient } from "../automation/client.js";
 import { formatKernelError } from "../kernel/errors.js";
+import {
+  INVALID_MEAL_MESSAGE,
+  normalizeMealName,
+  resolveMealLabel,
+} from "../utils/meal.js";
 
 export interface AddCustomFoodOptions {
   protein?: number;
@@ -9,8 +14,6 @@ export interface AddCustomFoodOptions {
   total?: number;
   log?: string | boolean;
 }
-
-const VALID_MEALS = ["breakfast", "lunch", "dinner", "snacks"];
 
 export async function addCustomFood(
   name: string,
@@ -22,15 +25,11 @@ export async function addCustomFood(
     process.exit(1);
   }
 
-  // Validate --log meal if specified as a string
-  if (typeof options.log === "string") {
-    const normalizedMeal = options.log.toLowerCase();
-    if (!VALID_MEALS.includes(normalizedMeal)) {
-      p.log.error(
-        `Invalid meal "${options.log}". Use: Breakfast, Lunch, Dinner, or Snacks`
-      );
-      process.exit(1);
-    }
+  // Any diary group name is accepted; it is resolved against the diary
+  // (case-insensitive) during automation.
+  if (typeof options.log === "string" && !normalizeMealName(options.log)) {
+    p.log.error(INVALID_MEAL_MESSAGE);
+    process.exit(1);
   }
 
   // Calculate total calories
@@ -49,9 +48,7 @@ export async function addCustomFood(
   const macroDisplay = macroParts.join(" | ");
 
   const logMeal = options.log
-    ? typeof options.log === "string"
-      ? options.log.charAt(0).toUpperCase() + options.log.slice(1).toLowerCase()
-      : "Uncategorized"
+    ? resolveMealLabel(typeof options.log === "string" ? options.log : null)
     : null;
 
   p.intro("🍎 crono add");

@@ -2,6 +2,11 @@ import * as p from "@clack/prompts";
 import { getAutomationClient } from "../automation/client.js";
 import { formatKernelError } from "../kernel/errors.js";
 import { resolveDate } from "../utils/date.js";
+import {
+  INVALID_MEAL_MESSAGE,
+  normalizeMealName,
+  resolveMealLabel,
+} from "../utils/meal.js";
 
 export interface LogOptions {
   meal?: string;
@@ -10,18 +15,12 @@ export interface LogOptions {
   source?: string;
 }
 
-const VALID_MEALS = ["breakfast", "lunch", "dinner", "snacks"];
-
 export async function log(name: string, options: LogOptions): Promise<void> {
-  // Validate meal if provided
-  if (options.meal) {
-    const normalizedMeal = options.meal.toLowerCase();
-    if (!VALID_MEALS.includes(normalizedMeal)) {
-      p.log.error(
-        `Invalid meal "${options.meal}". Use: Breakfast, Lunch, Dinner, or Snacks`
-      );
-      process.exit(1);
-    }
+  // Any diary group name is accepted; it is resolved against the diary
+  // (case-insensitive) during automation.
+  if (options.meal !== undefined && !normalizeMealName(options.meal)) {
+    p.log.error(INVALID_MEAL_MESSAGE);
+    process.exit(1);
   }
 
   // Validate servings if provided
@@ -43,9 +42,7 @@ export async function log(name: string, options: LogOptions): Promise<void> {
 
   const source = options.source?.trim() || undefined;
 
-  const mealLabel = options.meal
-    ? options.meal.charAt(0).toUpperCase() + options.meal.slice(1).toLowerCase()
-    : "Uncategorized";
+  const mealLabel = resolveMealLabel(options.meal);
 
   p.intro("🍎 crono log");
 

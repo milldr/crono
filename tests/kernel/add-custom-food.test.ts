@@ -103,13 +103,13 @@ describe("buildAddCustomFoodCode", () => {
     expect(code).toContain("Food created but ");
   });
 
-  it("should normalize meal name in log to title case", () => {
+  it("should accept a custom diary group in log", () => {
     const code = buildAddCustomFoodCode({
       name: "Test Food",
       protein: 30,
-      log: "breakfast",
+      log: "Snack Time 3",
     });
-    expect(code).toContain("Breakfast");
+    expect(code).toContain('const mealLabel = "Snack Time 3"');
   });
 
   it("should check for login redirect", () => {

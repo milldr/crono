@@ -95,16 +95,22 @@ crono quick-add [options]
 
 **Options:**
 
-| Flag | Long            | Description                                      |
-| ---- | --------------- | ------------------------------------------------ |
-| `-p` | `--protein <g>` | Grams of protein                                 |
-| `-c` | `--carbs <g>`   | Grams of carbohydrates                           |
-| `-f` | `--fat <g>`     | Grams of fat                                     |
-| `-a` | `--alcohol <g>` | Grams of alcohol                                 |
-| `-m` | `--meal <name>` | Meal category (Breakfast, Lunch, Dinner, Snacks) |
-| `-d` | `--date <date>` | Date (YYYY-MM-DD, yesterday, -1d)                |
+| Flag | Long            | Description                                 |
+| ---- | --------------- | ------------------------------------------- |
+| `-p` | `--protein <g>` | Grams of protein                            |
+| `-c` | `--carbs <g>`   | Grams of carbohydrates                      |
+| `-f` | `--fat <g>`     | Grams of fat                                |
+| `-a` | `--alcohol <g>` | Grams of alcohol                            |
+| `-m` | `--meal <name>` | Diary group, e.g. Breakfast or Snack Time 1 |
+| `-d` | `--date <date>` | Date (YYYY-MM-DD, yesterday, -1d)           |
 
 At least one macro flag (`-p`, `-c`, `-f`, or `-a`) is required.
+
+**Meals:** `--meal` (and `add custom-food --log`) accepts the name of any of
+your Cronometer diary groups, including renamed or added ones like
+`Snack Time 1` or `Sweet Treat`. Matching is case-insensitive and exact; it
+defaults to `Uncategorized`. If the group isn't in your diary, nothing is
+logged and the error lists the groups that are.
 
 **Safe execution and verification:** Quick-add is not idempotent and saves each
 macro separately (`Quick Add, Protein`, `Quick Add, Carbohydrate`, `Quick Add, Fat`,
@@ -193,7 +199,7 @@ crono log <name> [options]
 
 | Flag | Long                 | Description                                       |
 | ---- | -------------------- | ------------------------------------------------- |
-| `-m` | `--meal <name>`      | Meal category (Breakfast, Lunch, Dinner, Snacks)  |
+| `-m` | `--meal <name>`      | Diary group, e.g. Breakfast or Snack Time 1       |
 | `-s` | `--servings <count>` | Number of servings (default: 1)                   |
 | `-d` | `--date <date>`      | Date (YYYY-MM-DD, yesterday, -Nd; default: today) |
 |      | `--source <source>`  | Only match a result from this source (e.g. USDA)  |
@@ -212,7 +218,7 @@ crono log "Wendy's Chicken Sandwich"
 crono log "Wendy's Chicken Sandwich" -m Dinner
 
 # Log multiple servings
-crono log "Post-Workout Shake" -s 2 -m Snacks
+crono log "Post-Workout Shake" -s 2 -m "Snack Time 2"
 
 # Log a database food from a specific source to yesterday's lunch
 crono log "Chicken Breast, Boneless, Skinless, Cooked" --source USDA -m Lunch -d yesterday
@@ -442,7 +448,7 @@ crono export <type> [options]
 | ---- | ----------------- | ----------------------------------------------------------------------- |
 | `-d` | `--date <date>`   | Date (YYYY-MM-DD)                                                       |
 | `-r` | `--range <range>` | Range (7d, 30d, or YYYY-MM-DD:YYYY-MM-DD)                               |
-| `-m` | `--meal <name>`   | `servings` only: filter to a meal (Breakfast / Lunch / Dinner / Snacks) |
+| `-m` | `--meal <name>`   | `servings` only: filter to a diary group (e.g. Breakfast, Snack Time 1) |
 |      | `--csv`           | Output as raw CSV                                                       |
 |      | `--json`          | Output as JSON                                                          |
 

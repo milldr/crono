@@ -9,6 +9,7 @@
 import type { MacroEntry } from "./client.js";
 import { buildDiaryNavHelpersCode } from "./diary-nav.js";
 import { buildFoodDialogCode } from "./food-dialog.js";
+import { resolveMealLabel } from "../utils/meal.js";
 
 /** Must match the date-step budget in getQuickAddTimeoutSec (automation/runner.ts). */
 const MAX_QUICK_ADD_DATE_STEPS = 90;
@@ -34,9 +35,7 @@ export const MACRO_SEARCH_NAMES: Record<string, string> = {
 export function buildQuickAddCode(entry: MacroEntry): string {
   const { protein, carbs, fat, alcohol, meal, date } = entry;
 
-  const mealLabel = meal
-    ? meal.charAt(0).toUpperCase() + meal.slice(1).toLowerCase()
-    : "Uncategorized";
+  const mealLabel = resolveMealLabel(meal);
 
   // Build list of macros to add
   const macros: { name: string; searchName: string; grams: number }[] = [];

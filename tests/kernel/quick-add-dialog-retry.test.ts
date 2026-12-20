@@ -1,6 +1,9 @@
 import { describe, expect, it, vi, afterEach } from "vitest";
 import { buildQuickAddCode } from "../../src/kernel/quick-add.js";
-import { buildFoodDialogCode } from "../../src/kernel/food-dialog.js";
+import {
+  buildFoodDialogCode,
+  DIARY_GROUP_TITLE_SELECTOR,
+} from "../../src/kernel/food-dialog.js";
 
 type DialogState = "closed" | "loading" | "ready";
 
@@ -13,6 +16,8 @@ interface FakeDiaryOptions {
   addCreatesEntry?: boolean;
   /** Diary entries added as a side effect of the dialog closing early. */
   entriesAddedOnEarlyClose?: number;
+  /** Diary group titles rendered in the diary. */
+  groups?: string[];
 }
 
 /**
@@ -59,6 +64,24 @@ function createFakePage(options: FakeDiaryOptions) {
     return loc;
   };
 
+  const groups = options.groups ?? ["Uncategorized", "Breakfast", "Lunch"];
+  const rightClickedGroups: string[] = [];
+  const groupTitles = {
+    filter: () => groupTitles,
+    count: vi.fn(async () => groups.length),
+    nth: (i: number) => ({
+      textContent: vi.fn(async () => groups[i]),
+      click: vi.fn(async (opts?: { button?: string }) => {
+        if (opts?.button === "right") {
+          rightClickedGroups.push(groups[i]);
+          rightClick();
+          attempt++;
+          probeIndex = 0;
+        }
+      }),
+    }),
+  };
+
   const page = {
     goto: vi.fn().mockResolvedValue(undefined),
     waitForLoadState: vi.fn().mockResolvedValue(undefined),
@@ -70,7 +93,9 @@ function createFakePage(options: FakeDiaryOptions) {
     locator: vi.fn((sel: string) =>
       sel === "tr"
         ? { count: vi.fn().mockResolvedValue(1), nth: () => resultRow }
-        : genericLocator()
+        : sel === DIARY_GROUP_TITLE_SELECTOR
+          ? groupTitles
+          : genericLocator()
     ),
     getByText: vi.fn(() => ({
       filter: () => ({
@@ -107,11 +132,11 @@ function createFakePage(options: FakeDiaryOptions) {
     }),
   };
 
-  return { page, ops, servingCounts, rightClick };
+  return { page, ops, servingCounts, rightClick, rightClickedGroups };
 }
 
-async function runQuickAdd(page: unknown, fat = 5) {
-  const code = buildQuickAddCode({ fat, meal: "Lunch" });
+async function runQuickAdd(page: unknown, fat = 5, meal = "Lunch") {
+  const code = buildQuickAddCode({ fat, meal });
   const execute = new Function(
     "page",
     `return (async () => { ${code} })()`
@@ -265,5 +290,56 @@ describe("Add Food dialog scoping", () => {
     );
     expect(counter).toContain("NodeFilter.SHOW_TEXT");
     expect(counter).not.toContain("querySelectorAll('*')");
+  });
+});
+
+describe("diary group targeting", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const userGroups = [
+    "Uncategorized",
+    "Breakfast",
+    "Snack Time 1",
+    "Lunch",
+    "Snack Time 2",
+    "Dinner",
+    "Snack Time 3",
+    "Sweet Treat",
+  ];
+
+  it("logs into a custom group, matching case and whitespace loosely", async () => {
+    const fake = createFakePage({ attempts: [["ready"]], groups: userGroups });
+    const result = await runQuickAdd(fake.page, 5, "  snack   TIME 2 ");
+    expect(result).toEqual({ success: true });
+    expect(fake.rightClickedGroups).toEqual(["Snack Time 2"]);
+  });
+
+  it("does not substring-match a different group", async () => {
+    const fake = createFakePage({ attempts: [["ready"]], groups: userGroups });
+    const result = await runQuickAdd(fake.page, 5, "Snack Time");
+    expect(result.success).toBe(false);
+    expect(fake.rightClickedGroups).toEqual([]);
+    expect(fake.ops).not.toContain("clickAddToDiary");
+  });
+
+  it("fails with the available groups when the group does not exist", async () => {
+    const fake = createFakePage({ attempts: [["ready"]], groups: userGroups });
+    const result = await runQuickAdd(fake.page, 5, "Snacks");
+    expect(result.success).toBe(false);
+    expect(result.error).toContain('Could not find meal category "Snacks"');
+    expect(result.error).toContain(
+      "Available diary groups: Uncategorized, Breakfast, Snack Time 1, Lunch, Snack Time 2, Dinner, Snack Time 3, Sweet Treat."
+    );
+    expect(fake.ops).not.toContain("clickAddToDiary");
+    expect(fake.ops).not.toContain("fillServingSize");
+  });
+
+  it("reports when no diary groups are visible", async () => {
+    const fake = createFakePage({ attempts: [["ready"]], groups: [] });
+    const result = await runQuickAdd(fake.page, 5, "Dinner");
+    expect(result.success).toBe(false);
+    expect(result.error).toContain("No diary groups were visible.");
   });
 });

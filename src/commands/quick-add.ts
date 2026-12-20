@@ -2,6 +2,11 @@ import * as p from "@clack/prompts";
 import { getAutomationClient } from "../automation/client.js";
 import { formatKernelError } from "../kernel/errors.js";
 import { resolveDate } from "../utils/date.js";
+import {
+  INVALID_MEAL_MESSAGE,
+  normalizeMealName,
+  resolveMealLabel,
+} from "../utils/meal.js";
 
 export interface QuickAddOptions {
   protein?: number;
@@ -12,8 +17,6 @@ export interface QuickAddOptions {
   date?: string;
 }
 
-const VALID_MEALS = ["breakfast", "lunch", "dinner", "snacks"];
-
 export async function quickAdd(options: QuickAddOptions): Promise<void> {
   // Validate at least one macro is provided
   if (!options.protein && !options.carbs && !options.fat && !options.alcohol) {
@@ -21,15 +24,11 @@ export async function quickAdd(options: QuickAddOptions): Promise<void> {
     process.exit(1);
   }
 
-  // Validate meal if provided
-  if (options.meal) {
-    const normalizedMeal = options.meal.toLowerCase();
-    if (!VALID_MEALS.includes(normalizedMeal)) {
-      p.log.error(
-        `Invalid meal "${options.meal}". Use: Breakfast, Lunch, Dinner, or Snacks`
-      );
-      process.exit(1);
-    }
+  // Any diary group name is accepted; it is resolved against the diary
+  // (case-insensitive) during automation.
+  if (options.meal !== undefined && !normalizeMealName(options.meal)) {
+    p.log.error(INVALID_MEAL_MESSAGE);
+    process.exit(1);
   }
 
   // Resolve date if provided
@@ -50,9 +49,7 @@ export async function quickAdd(options: QuickAddOptions): Promise<void> {
   if (options.fat) parts.push(`${options.fat}g fat`);
   if (options.alcohol) parts.push(`${options.alcohol}g alcohol`);
 
-  const mealLabel = options.meal
-    ? options.meal.charAt(0).toUpperCase() + options.meal.slice(1).toLowerCase()
-    : "Uncategorized";
+  const mealLabel = resolveMealLabel(options.meal);
 
   p.intro("🍎 crono quick-add");
   p.log.warn(
