@@ -4,8 +4,8 @@ import { buildFoodDialogCode } from "../../src/kernel/food-dialog.js";
 describe("buildFoodDialogCode", () => {
   it("should search and click the exact matching visible result", () => {
     const code = buildFoodDialogCode();
-    expect(code).toContain("page.locator('tr')");
-    expect(code).toContain("description !== foodName");
+    expect(code).toContain("dialog.querySelectorAll('tr')");
+    expect(code).toContain("row.name === foodName");
     expect(code).toContain("dialog stayed open");
   });
 

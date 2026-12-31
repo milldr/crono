@@ -31,6 +31,20 @@ export const ADD_FOOD_DIALOG_ATTEMPTS = 3;
 export const DETAILS_LOAD_TIMEOUT_MS = 10000;
 /** How long the dialog must stay gone before it is treated as closed. */
 export const DIALOG_CLOSED_GRACE_MS = 1500;
+/** How long to wait for search results to load and stop changing. */
+export const SEARCH_RESULTS_TIMEOUT_MS = 15000;
+/** How often to re-read the search results while waiting. */
+export const SEARCH_RESULTS_POLL_MS = 500;
+/**
+ * Results identical to the pre-search (recent foods) list are only trusted
+ * after this long, in case the search genuinely returned the same rows.
+ */
+export const UNCHANGED_RESULTS_GRACE_MS = 5000;
+/**
+ * Cronometer can flash its "Can't find what you're looking for" empty state
+ * while a search is still running; only believe it once it persists this long.
+ */
+export const NO_RESULTS_CONFIRM_MS = 4000;
 /** How long to wait for a newly added entry to render in the diary. */
 export const NEW_ENTRY_TIMEOUT_MS = 10000;
 
@@ -94,6 +108,9 @@ export function buildFoodDialogCode(options: FoodDialogOptions = {}): string {
   const noExactResultError = errorPrefix
     ? `${errorPrefix}no exact search result found for "`
     : 'No exact search result found for "';
+  const searchNotLoadedError = errorPrefix
+    ? `${errorPrefix}search results for "`
+    : 'Search results for "';
   const addToDiaryError = errorPrefix
     ? `${errorPrefix}could not find "Add to Diary" button`
     : 'Could not find "Add to Diary" button';
@@ -176,6 +193,45 @@ ${FIND_ADD_FOOD_DIALOG}
         await page.waitForTimeout(250);
       }
     }
+
+    // Helper: read the visible Description/Source result rows inside the Add
+    // Food dialog (never the diary behind it), tagging each with its index so
+    // it can be selected. Returns null when the dialog is not open.
+    async function readSearchResults() {
+      return page.evaluate(() => {
+${FIND_ADD_FOOD_DIALOG}
+          const dialog = findAddFoodDialog();
+          if (!dialog) return null;
+          for (const tr of Array.from(document.querySelectorAll('tr[data-crono-search-result]'))) {
+            tr.removeAttribute('data-crono-search-result');
+          }
+          const rows = [];
+          for (const tr of Array.from(dialog.querySelectorAll('tr'))) {
+            if (!isShown(tr) || tr.classList.contains('table-header')) continue;
+            const cells = tr.querySelectorAll(':scope > td');
+            if (cells.length !== 2) continue;
+            const name = (cells[0].innerText || cells[0].textContent || '').trim();
+            const source = (cells[1].innerText || cells[1].textContent || '').trim();
+            if (!name || (name === 'Description' && source === 'Source')) continue;
+            tr.setAttribute('data-crono-search-result', String(rows.length));
+            rows.push({ name, source });
+          }
+          const noResults = Array.from(dialog.querySelectorAll('div')).some((el) =>
+            isShown(el) && (el.textContent || '').trim().startsWith("Can't find what you're looking for")
+          );
+          return { rows, noResults };
+      }, { op: 'readSearchResults' });
+    }
+
+    // Helper: index of the first row whose Description exactly matches the
+    // requested food (and Source, when one was given), or -1.
+    function findSearchMatch(rows) {
+      const wantedSource = ${sourceVar} ? String(${sourceVar}).toLowerCase() : null;
+      return rows.findIndex((row) =>
+        row.name === ${foodNameVar} &&
+        (!wantedSource || row.source.toLowerCase() === wantedSource)
+      );
+    }
 ${buildCountDiaryEntriesCode()}
     // Snapshot existing entries so a retry never re-adds a food that an early
     // dialog close already logged
@@ -252,6 +308,9 @@ ${buildCountDiaryEntriesCode()}
       }
       await page.waitForTimeout(300);
 
+      // Rows shown before searching are recent foods, not search results
+      const rowsBeforeSearch = JSON.stringify(((await readSearchResults()) || { rows: [] }).rows);
+
       // Search for the food
       const searchSelectors = [
         'input[placeholder*="Search all foods" i]',
@@ -288,55 +347,77 @@ ${buildCountDiaryEntriesCode()}
         'text="SEARCH"',
       ], 'SEARCH button');
 
-      // Wait for search results to appear
-      const resultsAppeared = await page.getByText(${foodNameVar}, { exact: true })
-        .filter({ visible: true }).first().waitFor({ state: 'visible', timeout: 8000 })
-        .then(() => true)
-        .catch(() => false);
-      if (!resultsAppeared) {
-        return { success: false, error: '${noFoodError}' + ${foodNameVar} + '"' };
-      }
-      await page.waitForTimeout(2000);
-
-      // Select the first visible result row whose Description cell exactly
-      // matches the requested food. Cronometer renders duplicate result rows, so
-      // iterate them and click the first good row. Only consider rows with exactly
-      // 2 cells (Description + Source columns in search results), not diary entry
-      // rows (8+ cells). We scan ALL <tr> elements because the search results table
-      // is distinct from the diary table shown in the background.
-      const allRows = page.locator('tr');
-      let resultClicked = false;
-      const allRowCount = await allRows.count();
-      console.log('[crono food-dialog] scanning ' + allRowCount + ' total rows');
-
-      for (let i = 0; i < allRowCount; i++) {
-        const row = allRows.nth(i);
-        const visible = await row.isVisible().catch(() => false);
-        if (!visible) continue;
-
-        // Only consider rows with exactly 2 cells (search results table)
-        const cellCount = await row.locator('td').count();
-        if (cellCount !== 2) continue;
-
-        const description = (await row.locator('td').first().textContent().catch(() => '') || '').trim();
-        if (description !== ${foodNameVar}) continue;
-        if (${sourceVar}) {
-          const source = (await row.locator('td').nth(1).textContent().catch(() => '') || '').trim();
-          if (source.toLowerCase() !== String(${sourceVar}).toLowerCase()) continue;
+      // Wait for Cronometer's search results to replace the recent-foods list
+      // and stop changing, then pick the exact match. A fixed sleep followed by
+      // a single scan raced slow searches: the list was often still the
+      // recent foods (or mid re-render) and the food was reported missing.
+      const searchStartedAt = Date.now();
+      const searchDeadline = searchStartedAt + ${SEARCH_RESULTS_TIMEOUT_MS};
+      let lastResultsKey = null;
+      let settledResults = null;
+      let noResultsShown = false;
+      let noResultsSince = null;
+      let searchDialogClosed = false;
+      let matchIndex = -1;
+      while (Date.now() < searchDeadline) {
+        await page.waitForTimeout(${SEARCH_RESULTS_POLL_MS});
+        const results = await readSearchResults();
+        if (!results) {
+          searchDialogClosed = true;
+          break;
         }
-
-        console.log('[crono food-dialog] found matching search result at row ' + i + ': ' + description);
-        // GWT rows don't respond to click(), need to focus and press Enter
-        await row.focus({ timeout: 3000 });
-        await page.waitForTimeout(300);
-        await page.keyboard.press('Enter');
-        resultClicked = true;
-        break;
+        const key = JSON.stringify(results.rows);
+        if (results.noResults && results.rows.length === 0) {
+          if (noResultsSince === null) noResultsSince = Date.now();
+        } else {
+          noResultsSince = null;
+        }
+        const stable = key === lastResultsKey;
+        lastResultsKey = key;
+        if (!stable) continue;
+        const idx = findSearchMatch(results.rows);
+        // Rows identical to the pre-search list are probably still the recent
+        // foods; only trust them once the search has had time to replace them.
+        const replaced = key !== rowsBeforeSearch ||
+          Date.now() - searchStartedAt >= ${UNCHANGED_RESULTS_GRACE_MS};
+        if (!replaced) continue;
+        if (idx >= 0) {
+          matchIndex = idx;
+          break;
+        }
+        if (results.rows.length > 0) settledResults = results.rows;
+        if (noResultsSince !== null && Date.now() - noResultsSince >= ${NO_RESULTS_CONFIRM_MS}) {
+          noResultsShown = true;
+          break;
+        }
       }
 
-      if (!resultClicked) {
-        return { success: false, error: '${noExactResultError}' + ${foodNameVar} + '"' + (${sourceVar} ? ' from source "' + ${sourceVar} + '"' : '') };
+      if (matchIndex < 0) {
+        // Nothing was selected, so nothing can have been added: re-open the
+        // dialog and search again (the retry re-checks the diary first).
+        if (searchDialogClosed) {
+          dialogError = '${errorPrefix}Add Food dialog closed while searching for "' + ${foodNameVar} + '"';
+        } else if (noResultsShown || noResultsSince !== null) {
+          dialogError = '${noFoodError}' + ${foodNameVar} + '"';
+        } else if (settledResults) {
+          dialogError = '${noExactResultError}' + ${foodNameVar} + '"' + (${sourceVar} ? ' from source "' + ${sourceVar} + '"' : '') +
+            ' (' + settledResults.length + ' results shown)';
+        } else {
+          dialogError = '${searchNotLoadedError}' + ${foodNameVar} + '" did not load';
+        }
+        continue;
       }
+
+      const resultRow = page.locator('tr[data-crono-search-result="' + matchIndex + '"]');
+      if (await resultRow.count() === 0) {
+        dialogError = '${errorPrefix}search result row for "' + ${foodNameVar} + '" disappeared before it could be selected';
+        continue;
+      }
+      console.log('[crono food-dialog] found matching search result at row ' + matchIndex + ': ' + ${foodNameVar});
+      // GWT rows don't respond to click(), need to focus and press Enter
+      await resultRow.first().focus({ timeout: 3000 });
+      await page.waitForTimeout(300);
+      await page.keyboard.press('Enter');
 
       // Wait for the selected food's details (serving size) to load inside the
       // dialog before entering any amount; re-open and re-select if it closes.

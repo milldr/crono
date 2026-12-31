@@ -98,8 +98,8 @@ describe("buildAddCustomFoodCode", () => {
       protein: 30,
       log: "Snacks",
     });
-    expect(code).toContain("page.locator('tr')");
-    expect(code).toContain("description !== foodName");
+    expect(code).toContain("dialog.querySelectorAll('tr')");
+    expect(code).toContain("row.name === foodName");
     expect(code).toContain("Food created but ");
   });
 

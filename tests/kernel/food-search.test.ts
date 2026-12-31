@@ -3,6 +3,7 @@ import {
   buildFoodSearchCode,
   DEFAULT_SEARCH_LIMIT,
 } from "../../src/kernel/food-search.js";
+import { NO_RESULTS_CONFIRM_MS } from "../../src/kernel/food-dialog.js";
 
 describe("buildFoodSearchCode", () => {
   it("embeds the query safely and defaults the limit", () => {
@@ -32,6 +33,13 @@ describe("buildFoodSearchCode", () => {
   it("ignores recent foods shown before the search runs", () => {
     const code = buildFoodSearchCode({ query: "egg" });
     expect(code).toContain("key !== before");
+  });
+
+  it("only reports no results once the empty state persists", () => {
+    const code = buildFoodSearchCode({ query: "egg" });
+    expect(code).toContain(
+      `Date.now() - noResultsSince >= ${NO_RESULTS_CONFIRM_MS}`
+    );
   });
 
   it("only reads a result's macros once the panel shows that food", () => {

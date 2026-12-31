@@ -1,11 +1,36 @@
 import { describe, expect, it, vi, afterEach } from "vitest";
 import { buildQuickAddCode } from "../../src/kernel/quick-add.js";
+import { buildLogFoodCode } from "../../src/kernel/log-food.js";
 import {
   buildFoodDialogCode,
   DIARY_GROUP_TITLE_SELECTOR,
 } from "../../src/kernel/food-dialog.js";
 
 type DialogState = "closed" | "loading" | "ready";
+
+interface SearchRow {
+  name: string;
+  source: string;
+}
+
+/** What the Add Food dialog's result table shows on one read. */
+interface SearchFrame {
+  rows: SearchRow[];
+  noResults?: boolean;
+}
+
+const RECENT_FOODS: SearchFrame = {
+  rows: [
+    { name: "Banana, Raw", source: "CRDB" },
+    { name: "Coffee, Brewed", source: "CRDB" },
+  ],
+};
+const FAT_RESULTS: SearchFrame = {
+  rows: [
+    { name: "Quick Add, Fat", source: "CRDB" },
+    { name: "Quick Add, Fat (Saturated)", source: "CRDB" },
+  ],
+};
 
 interface FakeDiaryOptions {
   /** Dialog states returned after each search-result selection, one list per dialog attempt. */
@@ -18,6 +43,11 @@ interface FakeDiaryOptions {
   entriesAddedOnEarlyClose?: number;
   /** Diary group titles rendered in the diary. */
   groups?: string[];
+  /**
+   * Result-table reads per dialog attempt. The first read is the pre-search
+   * snapshot (recent foods); the last frame repeats once exhausted.
+   */
+  searches?: SearchFrame[][];
 }
 
 /**
@@ -32,18 +62,23 @@ function createFakePage(options: FakeDiaryOptions) {
   let entries = options.existingEntries ?? 0;
   let attempt = -1;
   let probeIndex = 0;
+  let searchIndex = 0;
   const ops: string[] = [];
+  const selectedRows: string[] = [];
+  let lastFrame: SearchFrame | null = null;
   const servingCounts: unknown[] = [];
 
-  const resultRow = {
-    isVisible: vi.fn().mockResolvedValue(true),
-    focus: vi.fn().mockResolvedValue(undefined),
-    locator: vi.fn(() => ({
-      count: vi.fn().mockResolvedValue(2),
+  const taggedRow = (sel: string) => {
+    const index = Number(/data-crono-search-result="(\d+)"/.exec(sel)?.[1]);
+    const row = lastFrame?.rows[index];
+    return {
+      count: vi.fn(async () => (row ? 1 : 0)),
       first: () => ({
-        textContent: vi.fn().mockResolvedValue("Quick Add, Fat"),
+        focus: vi.fn(async () => {
+          if (row) selectedRows.push(`${row.name} (${row.source})`);
+        }),
       }),
-    })),
+    };
   };
 
   const rightClick = vi.fn();
@@ -57,6 +92,7 @@ function createFakePage(options: FakeDiaryOptions) {
           rightClick();
           attempt++;
           probeIndex = 0;
+          searchIndex = 0;
         }
       }),
       fill: vi.fn().mockResolvedValue(undefined),
@@ -77,6 +113,7 @@ function createFakePage(options: FakeDiaryOptions) {
           rightClick();
           attempt++;
           probeIndex = 0;
+          searchIndex = 0;
         }
       }),
     }),
@@ -91,8 +128,8 @@ function createFakePage(options: FakeDiaryOptions) {
     }),
     waitForSelector: vi.fn().mockResolvedValue(undefined),
     locator: vi.fn((sel: string) =>
-      sel === "tr"
-        ? { count: vi.fn().mockResolvedValue(1), nth: () => resultRow }
+      sel.startsWith("tr[data-crono-search-result")
+        ? taggedRow(sel)
         : sel === DIARY_GROUP_TITLE_SELECTOR
           ? groupTitles
           : genericLocator()
@@ -111,6 +148,17 @@ function createFakePage(options: FakeDiaryOptions) {
       const op = (arg?.op as string) ?? "unknown";
       ops.push(op);
       if (op === "countDiaryEntries") return entries;
+      if (op === "readSearchResults") {
+        const frames = options.searches?.[attempt] ??
+          options.searches?.[options.searches.length - 1] ?? [
+            RECENT_FOODS,
+            FAT_RESULTS,
+          ];
+        const frame = frames[Math.min(searchIndex, frames.length - 1)];
+        searchIndex++;
+        lastFrame = frame;
+        return { rows: frame.rows, noResults: frame.noResults ?? false };
+      }
       if (op === "probeAddFoodDialog") {
         const states = options.attempts[attempt] ?? ["closed"];
         const state = states[Math.min(probeIndex, states.length - 1)];
@@ -132,7 +180,14 @@ function createFakePage(options: FakeDiaryOptions) {
     }),
   };
 
-  return { page, ops, servingCounts, rightClick, rightClickedGroups };
+  return {
+    page,
+    ops,
+    servingCounts,
+    rightClick,
+    rightClickedGroups,
+    selectedRows,
+  };
 }
 
 async function runQuickAdd(page: unknown, fat = 5, meal = "Lunch") {
@@ -241,6 +296,192 @@ describe("quick-add Add Food dialog reliability", () => {
       'Add to Diary did not create a new "Quick Add, Fat" entry for fat'
     );
     expect(result.error).toContain("1 before, 1 after");
+  });
+});
+
+describe("Add Food search results", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("waits for slow search results instead of failing on the recent-foods list", async () => {
+    // Search takes ~4s: recent foods keep showing, then the table clears and
+    // re-renders. A single scan 2s after SEARCH reported "No exact search result".
+    const fake = createFakePage({
+      attempts: [["ready"]],
+      searches: [
+        [
+          RECENT_FOODS,
+          ...Array(8).fill(RECENT_FOODS),
+          { rows: [] },
+          { rows: [] },
+          FAT_RESULTS,
+        ],
+      ],
+    });
+    vi.spyOn(console, "log").mockImplementation(() => {});
+
+    await expect(runQuickAdd(fake.page)).resolves.toEqual({ success: true });
+    expect(fake.rightClick).toHaveBeenCalledTimes(1);
+    expect(fake.selectedRows).toEqual(["Quick Add, Fat (CRDB)"]);
+    expect(fake.servingCounts).toEqual([5]);
+  });
+
+  it("keeps waiting when the first settled list does not include the food yet", async () => {
+    const partial: SearchFrame = {
+      rows: [{ name: "Quick Add, Fat (Saturated)", source: "CRDB" }],
+    };
+    const fake = createFakePage({
+      attempts: [["ready"]],
+      searches: [[RECENT_FOODS, partial, partial, partial, FAT_RESULTS]],
+    });
+    vi.spyOn(console, "log").mockImplementation(() => {});
+
+    await expect(runQuickAdd(fake.page)).resolves.toEqual({ success: true });
+    expect(fake.selectedRows).toEqual(["Quick Add, Fat (CRDB)"]);
+  });
+
+  it("only selects a row once the results are stable", async () => {
+    const fake = createFakePage({
+      attempts: [["ready"]],
+      // The match flashes for one read, then the table re-renders
+      searches: [[RECENT_FOODS, FAT_RESULTS, { rows: [] }, FAT_RESULTS]],
+    });
+    vi.spyOn(console, "log").mockImplementation(() => {});
+
+    await expect(runQuickAdd(fake.page)).resolves.toEqual({ success: true });
+    const reads = fake.ops.filter((op) => op === "readSearchResults");
+    expect(reads.length).toBeGreaterThanOrEqual(5);
+  });
+
+  it("accepts results identical to the pre-search list after a grace period", async () => {
+    const fake = createFakePage({
+      attempts: [["ready"]],
+      searches: [[FAT_RESULTS]],
+    });
+    vi.spyOn(console, "log").mockImplementation(() => {});
+
+    await expect(runQuickAdd(fake.page)).resolves.toEqual({ success: true });
+    expect(fake.selectedRows).toEqual(["Quick Add, Fat (CRDB)"]);
+  });
+
+  it("re-opens the dialog and searches again when an attempt finds no exact match", async () => {
+    const noMatch: SearchFrame = {
+      rows: [{ name: "Quick Add, Fat (Saturated)", source: "CRDB" }],
+    };
+    const fake = createFakePage({
+      attempts: [["ready"], ["ready"]],
+      searches: [
+        [RECENT_FOODS, noMatch],
+        [RECENT_FOODS, FAT_RESULTS],
+      ],
+    });
+    vi.spyOn(console, "log").mockImplementation(() => {});
+
+    await expect(runQuickAdd(fake.page)).resolves.toEqual({ success: true });
+    expect(fake.rightClick).toHaveBeenCalledTimes(2);
+    expect(fake.selectedRows).toEqual(["Quick Add, Fat (CRDB)"]);
+    expect(fake.ops.filter((op) => op === "clickAddToDiary")).toHaveLength(1);
+  });
+
+  it("reports no exact match after the last attempt without adding anything", async () => {
+    const noMatch: SearchFrame = {
+      rows: [{ name: "Quick Add, Fat (Saturated)", source: "CRDB" }],
+    };
+    const fake = createFakePage({
+      attempts: [["ready"]],
+      searches: [[RECENT_FOODS, noMatch]],
+    });
+    vi.spyOn(console, "log").mockImplementation(() => {});
+
+    const result = await runQuickAdd(fake.page);
+    expect(result.success).toBe(false);
+    expect(result.error).toContain(
+      'No exact search result found for "Quick Add, Fat" (1 results shown)'
+    );
+    expect(result.error).toContain("after 3 attempts");
+    expect(fake.rightClick).toHaveBeenCalledTimes(3);
+    expect(fake.selectedRows).toEqual([]);
+    expect(fake.ops).not.toContain("fillServingSize");
+    expect(fake.ops).not.toContain("clickAddToDiary");
+  });
+
+  it("reports when Cronometer shows no results at all", async () => {
+    const fake = createFakePage({
+      attempts: [["ready"]],
+      searches: [[RECENT_FOODS, { rows: [], noResults: true }]],
+    });
+    vi.spyOn(console, "log").mockImplementation(() => {});
+
+    const result = await runQuickAdd(fake.page);
+    expect(result.success).toBe(false);
+    expect(result.error).toContain('No food found matching "Quick Add, Fat"');
+    expect(fake.ops).not.toContain("clickAddToDiary");
+  });
+
+  it('ignores a brief "Can\'t find" empty state while the search is still running', async () => {
+    const empty: SearchFrame = { rows: [], noResults: true };
+    const fake = createFakePage({
+      attempts: [["ready"]],
+      searches: [[RECENT_FOODS, empty, empty, empty, empty, FAT_RESULTS]],
+    });
+    vi.spyOn(console, "log").mockImplementation(() => {});
+
+    await expect(runQuickAdd(fake.page)).resolves.toEqual({ success: true });
+    expect(fake.rightClick).toHaveBeenCalledTimes(1);
+    expect(fake.selectedRows).toEqual(["Quick Add, Fat (CRDB)"]);
+  });
+
+  it("reports when results never load", async () => {
+    let flip = false;
+    const frames: SearchFrame[] = [RECENT_FOODS];
+    // Keep the table changing on every read so it never settles
+    for (let i = 0; i < 100; i++) {
+      flip = !flip;
+      frames.push(flip ? { rows: [] } : RECENT_FOODS);
+    }
+    const fake = createFakePage({ attempts: [["ready"]], searches: [frames] });
+    vi.spyOn(console, "log").mockImplementation(() => {});
+
+    const result = await runQuickAdd(fake.page);
+    expect(result.success).toBe(false);
+    expect(result.error).toContain(
+      'Search results for "Quick Add, Fat" did not load'
+    );
+    expect(fake.ops).not.toContain("clickAddToDiary");
+  });
+
+  it("logs a custom food from the requested source among same-named rows", async () => {
+    const name =
+      "Einstein Bros Everything Bagel, Cream Cheese, Egg White, Turkey Sausage";
+    const fake = createFakePage({
+      attempts: [["ready"]],
+      searches: [
+        [
+          RECENT_FOODS,
+          {
+            rows: [
+              { name, source: "CRDB" },
+              { name, source: "Custom Food" },
+            ],
+          },
+        ],
+      ],
+    });
+    vi.spyOn(console, "log").mockImplementation(() => {});
+
+    const code = buildLogFoodCode({
+      name,
+      meal: "Lunch",
+      source: "custom food",
+    });
+    const execute = new Function(
+      "page",
+      `return (async () => { ${code} })()`
+    ) as (page: unknown) => Promise<{ success: boolean; error?: string }>;
+
+    await expect(execute(fake.page)).resolves.toEqual({ success: true });
+    expect(fake.selectedRows).toEqual([`${name} (Custom Food)`]);
   });
 });
 

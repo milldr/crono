@@ -9,6 +9,7 @@
  */
 
 import type { FoodSearchQuery } from "../automation/types.js";
+import { NO_RESULTS_CONFIRM_MS } from "./food-dialog.js";
 
 export const DEFAULT_SEARCH_LIMIT = 10;
 export const MAX_SEARCH_LIMIT = 50;
@@ -167,11 +168,20 @@ ${DIALOG_HELPERS}
       const deadline = Date.now() + ${SEARCH_RESULTS_TIMEOUT_MS};
       let rows = null;
       let last = null;
+      let noResultsSince = null;
       while (Date.now() < deadline) {
         await page.waitForTimeout(500);
+        // Cronometer can flash its empty state while the search is still
+        // running; only report no results once it has persisted
         if (await noResultsShown()) {
-          return { success: true, results: [] };
+          if (noResultsSince === null) noResultsSince = Date.now();
+          if (Date.now() - noResultsSince >= ${NO_RESULTS_CONFIRM_MS}) {
+            return { success: true, results: [] };
+          }
+          last = null;
+          continue;
         }
+        noResultsSince = null;
         const current = await readResultRows();
         const key = JSON.stringify(current || []);
         if (current && current.length > 0 && key !== before && key === last) {
@@ -181,6 +191,7 @@ ${DIALOG_HELPERS}
         last = key;
       }
       if (!rows) {
+        if (noResultsSince !== null) return { success: true, results: [] };
         return { success: false, error: 'Search results for "' + query + '" did not load' };
       }
 

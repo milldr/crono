@@ -53,8 +53,8 @@ describe("buildLogFoodCode", () => {
 
   it("should use shared food dialog logging logic", () => {
     const code = buildLogFoodCode({ name: "Test Food" });
-    expect(code).toContain("page.locator('tr')");
-    expect(code).toContain("description !== foodName");
+    expect(code).toContain("dialog.querySelectorAll('tr')");
+    expect(code).toContain("row.name === foodName");
     expect(code).toContain("servingCount !== 1");
   });
 
@@ -110,7 +110,9 @@ describe("buildLogFoodCode --date / --source", () => {
   it("only selects a result row from the requested source", () => {
     const code = buildLogFoodCode({ name: "Banana, Raw", source: "CFCD" });
     expect(code).toContain('const foodSource = "CFCD";');
-    expect(code).toContain("if (foodSource) {");
+    expect(code).toContain(
+      "const wantedSource = foodSource ? String(foodSource).toLowerCase() : null;"
+    );
     expect(code).toContain("from source");
   });
 });
