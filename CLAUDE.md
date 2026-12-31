@@ -109,7 +109,7 @@ Each macro (protein, carbs, fat, alcohol) is added as a separate "Quick Add" foo
 3. Right-click the diary group header (`.diary-group-title`) whose text exactly matches `--meal`, case-insensitively (e.g. "Dinner", "Snack Time 1"). Groups are user-defined, so there is no whitelist; if none matches, abort with the visible group names (nothing added). Never substring-match: "Snack" must not hit "Snack Time 1"
 4. Click "Add Food..." in context menu
 5. Search for the macro (e.g. "Quick Add, Protein")
-6. Click SEARCH, select the result
+6. Click SEARCH, then poll the dialog's own result table (never the diary behind it) until it has replaced the recent-foods list and stopped changing, and select the row whose Description (and `--source`, if given) exactly matches. A "Can't find what you're looking for" empty state only counts once it persists (Cronometer flashes it mid-search). If no exact match appears, nothing was selected, so the dialog is re-opened and searched again (step 7's attempts)
 7. Wait (up to 10s) for the food details to load inside the dialog; if the dialog closes early or stalls, re-open and re-select (up to 3 attempts)
 8. Enter serving size in grams (inputs and buttons are scoped to the Add Food dialog, never the diary behind it)
 9. Click "ADD TO DIARY" and confirm a new diary entry appeared (existing entries of the same macro are never edited)
